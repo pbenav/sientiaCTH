@@ -20,11 +20,16 @@ class BlockedIpManager extends Component
      */
     public function render()
     {
+        // Obtener intentos de login fallidos con lockout activo
+        // El bloqueo está activo si timestamp + lockout_time > now()
+        $blockedIps = FailedLoginAttempt::where('lockout_time', '>', 0)
+            ->whereRaw('DATE_ADD(timestamp, INTERVAL lockout_time SECOND) > NOW()')
+            ->latest('timestamp')
+            ->paginate(10);
+
         return view('livewire.security.blocked-ip-manager', [
-            'blockedIps' => FailedLoginAttempt::where('lockout_time', '>', 0)
-                ->where('created_at', '>', now()->subSeconds(config('security.login_delay.base') * config('security.login_delay.factor') * config('security.login_delay.max_attempts')))
-                ->latest()
-                ->paginate(10),
+            'blockedIps' => $blockedIps,
+            'recentAttempts' => FailedLoginAttempt::latest('timestamp')->take(10)->get(),
         ]);
     }
 
@@ -37,7 +42,25 @@ class BlockedIpManager extends Component
     public function unblock(int $id): void
     {
         $attempt = FailedLoginAttempt::findOrFail($id);
-        $attempt->delete();
-        session()->flash('message', __('sweetalert.unblocked_ip_message'));
+        $ip = $attempt->ip_address;
+        
+        $loginSecurityService = app(\App\Services\LoginSecurityService::class);
+        $loginSecurityService->unblockIp($ip);
+        
+        session()->flash('message', __('sweetalert.unblocked_ip_message') . " ($ip)");
+    }
+
+    /**
+     * Unblock by direct IP address string.
+     *
+     * @param string $ip
+     * @return void
+     */
+    public function unblockDirectIp(string $ip): void
+    {
+        $loginSecurityService = app(\App\Services\LoginSecurityService::class);
+        $loginSecurityService->unblockIp($ip);
+
+        session()->flash('message', __('sweetalert.unblocked_ip_message') . " ($ip)");
     }
 }

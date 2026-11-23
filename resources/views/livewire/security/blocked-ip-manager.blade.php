@@ -25,7 +25,7 @@
                                 {{ __('Fecha del Bloqueo') }}
                             </th>
                             <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                {{ __('Tiempo de Bloqueo (segundos)') }}
+                                {{ __('Tiempo Restante') }}
                             </th>
                             <th scope="col" class="relative px-6 py-3">
                                 <span class="sr-only">{{ __('Acciones') }}</span>
@@ -34,24 +34,34 @@
                     </thead>
                     <tbody class="bg-white divide-y divide-gray-200">
                         @forelse ($blockedIps as $ip)
+                            @php
+                                $expiresAt = \Carbon\Carbon::parse($ip->timestamp)->addSeconds($ip->lockout_time);
+                                $remainingSec = now()->diffInSeconds($expiresAt, false);
+                            @endphp
                             <tr>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-800">
                                     {{ $ip->ip_address }}
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                     {{ $ip->timestamp->format('d/m/Y H:i:s') }}
                                 </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                    {{ $ip->lockout_time }}
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-red-600 font-medium">
+                                    @if($remainingSec > 0)
+                                        {{ gmdate('H:i:s', (int)$remainingSec) }} ({{ (int)$remainingSec }}s)
+                                    @else
+                                        {{ __('Expirado') }}
+                                    @endif
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                    <button wire:click.prevent="unblock({{ $ip->id }})" class="text-indigo-600 hover:text-indigo-900">{{ __('Desbloquear') }}</button>
+                                    <button wire:click.prevent="unblock({{ $ip->id }})" class="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition">
+                                        {{ __('Desbloquear IP') }}
+                                    </button>
                                 </td>
                             </tr>
                         @empty
                             <tr>
                                 <td colspan="4" class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 text-center">
-                                    {{ __('No hay IPs bloqueadas en este momento.') }}
+                                    {{ __('No hay IPs bloqueadas activamente en este momento.') }}
                                 </td>
                             </tr>
                         @endforelse

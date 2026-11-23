@@ -41,6 +41,11 @@ class UserManagementComponent extends Component
     public $team_id = '';
     public $team_role = 'user';
 
+    // Lockout & Security state for the user being edited
+    public $isUserLockedOut = false;
+    public $userLockoutDetails = [];
+    public $userKnownIps = [];
+
     // Modal state: Delete / Remove from team
     public $confirmingUserDeletion = false;
     public $userToDeleteId = null;
@@ -156,7 +161,90 @@ class UserManagementComponent extends Component
             }
         }
 
+        // Inspect user lockout status (IPs, Code, Rate limiters)
+        $this->refreshUserLockoutStatus($user);
+
         $this->showingUserModal = true;
+    }
+
+    /**
+     * Inspect if the user has any active lockouts or throttles.
+     */
+    public function refreshUserLockoutStatus(User $user)
+    {
+        $loginSecurityService = app(\App\Services\LoginSecurityService::class);
+        $limiter = app(\Illuminate\Cache\RateLimiter::class);
+
+        $this->userLockoutDetails = [];
+        $this->isUserLockedOut = false;
+
+        // 1. Check code throttling
+        if (!empty($user->user_code) && $loginSecurityService->isCodeThrottled($user->user_code)) {
+            $this->isUserLockedOut = true;
+            $this->userLockoutDetails[] = [
+                'type' => 'code',
+                'target' => $user->user_code,
+                'message' => 'Código de empleado bloqueado por exceso de intentos (Numpad / Kiosko)',
+            ];
+        }
+
+        // 2. Check email rate limiter
+        if ($limiter->tooManyAttempts('login:' . $user->email, 5)) {
+            $this->isUserLockedOut = true;
+            $this->userLockoutDetails[] = [
+                'type' => 'email',
+                'target' => $user->email,
+                'message' => 'Límite de intentos de contraseña superado para este correo (' . $limiter->availableIn('login:' . $user->email) . 's restantes)',
+            ];
+        }
+
+        // 3. Check known IPs from user's recent clock-in activity
+        $userIps = \App\Models\Event::where('user_id', $user->id)
+            ->whereNotNull('ip_address')
+            ->distinct()
+            ->latest('created_at')
+            ->take(5)
+            ->pluck('ip_address')
+            ->toArray();
+
+        $this->userKnownIps = [];
+        foreach ($userIps as $ip) {
+            $isBlocked = $loginSecurityService->isIpBlocked($ip);
+            $remaining = $isBlocked ? $loginSecurityService->getIpRemainingSeconds($ip) : 0;
+            
+            if ($isBlocked) {
+                $this->isUserLockedOut = true;
+                $this->userLockoutDetails[] = [
+                    'type' => 'ip',
+                    'target' => $ip,
+                    'message' => "IP $ip con bloqueo activo ($remaining segundos restantes)",
+                ];
+            }
+
+            $this->userKnownIps[] = [
+                'ip' => $ip,
+                'is_blocked' => $isBlocked,
+                'remaining' => $remaining,
+            ];
+        }
+    }
+
+    /**
+     * Unblock all locks and throttles for the user currently being edited.
+     */
+    public function unblockCurrentUser()
+    {
+        if (!$this->userIdBeingUpdated) {
+            return;
+        }
+
+        $user = User::findOrFail($this->userIdBeingUpdated);
+        $loginSecurityService = app(\App\Services\LoginSecurityService::class);
+        $result = $loginSecurityService->unblockUser($user);
+
+        $this->refreshUserLockoutStatus($user);
+
+        session()->flash('user_unblocked_message', 'Bloqueos restablecidos con éxito para ' . $user->name . '. El usuario ya puede iniciar sesión de nuevo.');
     }
 
     /**
@@ -412,6 +500,9 @@ class UserManagementComponent extends Component
         $this->team_id = '';
         $this->team_role = 'user';
         $this->userIdBeingUpdated = null;
+        $this->isUserLockedOut = false;
+        $this->userLockoutDetails = [];
+        $this->userKnownIps = [];
     }
 
     public function render()

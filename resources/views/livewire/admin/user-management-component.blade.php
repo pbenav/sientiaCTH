@@ -388,6 +388,77 @@
                             </p>
                         </div>
                     @endif
+
+                    <!-- Estado de Bloqueos de Seguridad y Acceso -->
+                    @if($isEditing)
+                        <div class="p-4 rounded-xl border {{ $isUserLockedOut ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-200' }} transition-colors">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-lg">{{ $isUserLockedOut ? '🔒' : '🛡️' }}</span>
+                                    <div>
+                                        <h4 class="text-sm font-bold {{ $isUserLockedOut ? 'text-red-900' : 'text-gray-900' }}">
+                                            {{ __('Seguridad y Bloqueos de Acceso') }}
+                                        </h4>
+                                        <p class="text-xs {{ $isUserLockedOut ? 'text-red-700' : 'text-gray-500' }}">
+                                            @if($isUserLockedOut)
+                                                {{ __('Este usuario presenta bloqueos activos por intentos fallidos de código o contraseña.') }}
+                                            @else
+                                                {{ __('Sin bloqueos activos detectados para este usuario.') }}
+                                            @endif
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <button type="button" wire:click="unblockCurrentUser" wire:loading.attr="disabled"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm transition
+                                        {{ $isUserLockedOut ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-white hover:bg-gray-100 text-gray-700 border border-gray-300' }}">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/>
+                                    </svg>
+                                    {{ __('Restablecer Bloqueos') }}
+                                </button>
+                            </div>
+
+                            @if(session()->has('user_unblocked_message'))
+                                <div class="mt-3 p-2.5 bg-green-100 border border-green-300 rounded-lg text-xs text-green-800 font-medium flex items-center gap-2">
+                                    <svg class="w-4 h-4 text-green-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                                        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
+                                    </svg>
+                                    <span>{{ session('user_unblocked_message') }}</span>
+                                </div>
+                            @endif
+
+                            @if(!empty($userLockoutDetails))
+                                <div class="mt-3 space-y-1.5">
+                                    @foreach($userLockoutDetails as $detail)
+                                        <div class="text-xs bg-white/80 p-2 rounded border border-red-200 text-red-800 flex items-center justify-between">
+                                            <span><strong>[{{ strtoupper($detail['type']) }}]</strong> {{ $detail['message'] }}</span>
+                                            <span class="text-[11px] font-mono text-red-600 bg-red-100 px-1.5 py-0.5 rounded">{{ $detail['target'] }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+
+                            @if(!empty($userKnownIps))
+                                <div class="mt-3 pt-2 border-t {{ $isUserLockedOut ? 'border-red-200' : 'border-gray-200' }}">
+                                    <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">
+                                        {{ __('Direcciones IP habituales del usuario') }}:
+                                    </span>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        @foreach($userKnownIps as $known)
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono
+                                                {{ $known['is_blocked'] ? 'bg-red-100 text-red-800 border border-red-300 font-bold' : 'bg-gray-100 text-gray-700' }}">
+                                                {{ $known['ip'] }}
+                                                @if($known['is_blocked'])
+                                                    <span class="text-red-600 text-[10px]">({{ $known['remaining'] }}s)</span>
+                                                @endif
+                                            </span>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
                 </div>
             </div>
         </x-slot>
