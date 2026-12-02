@@ -370,6 +370,30 @@
                     @endif
                 </div>
 
+                <!-- Antigüedad y Contratación (TREBEP) -->
+                <div class="pt-3 border-t border-gray-100">
+                    <h4 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Antigüedad y Contratación (TREBEP / Asuntos Particulares)</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                            <x-label for="seniority_date" value="{{ __('Fecha Antigüedad Reconocida') }}" />
+                            <x-input id="seniority_date" type="date" class="mt-1 block w-full text-sm" wire:model="seniority_date" />
+                            <x-input-error for="seniority_date" class="mt-1" />
+                            <span class="text-[10px] text-gray-400">Inicio de cómputo para trienios en AAPP</span>
+                        </div>
+                        <div>
+                            <x-label for="contract_start_date" value="{{ __('Alta en el Ejercicio') }}" />
+                            <x-input id="contract_start_date" type="date" class="mt-1 block w-full text-sm" wire:model="contract_start_date" />
+                            <x-input-error for="contract_start_date" class="mt-1" />
+                            <span class="text-[10px] text-gray-400">Prorrateo de bolsa base si no es año completo</span>
+                        </div>
+                        <div>
+                            <x-label for="contract_end_date" value="{{ __('Cese / Fin Contrato') }}" />
+                            <x-input id="contract_end_date" type="date" class="mt-1 block w-full text-sm" wire:model="contract_end_date" />
+                            <x-input-error for="contract_end_date" class="mt-1" />
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Opciones adicionales -->
                 <div class="pt-2 flex flex-col space-y-2">
                     <label class="inline-flex items-center">

@@ -36,6 +36,9 @@ class UserManagementComponent extends Component
     public $password_confirmation = '';
     public $vacation_calculation_type = 'natural';
     public $vacation_working_days = 22;
+    public $seniority_date = '';
+    public $contract_start_date = '';
+    public $contract_end_date = '';
     public $geolocation_enabled = false;
     public $is_admin = false; // Only global admins can touch this
     public $team_id = '';
@@ -137,6 +140,9 @@ class UserManagementComponent extends Component
         $this->email = $user->email;
         $this->vacation_calculation_type = $user->vacation_calculation_type ?? 'natural';
         $this->vacation_working_days = $user->vacation_working_days ?? 22;
+        $this->seniority_date = $user->seniority_date ? $user->seniority_date->format('Y-m-d') : '';
+        $this->contract_start_date = $user->contract_start_date ? $user->contract_start_date->format('Y-m-d') : '';
+        $this->contract_end_date = $user->contract_end_date ? $user->contract_end_date->format('Y-m-d') : '';
         $this->geolocation_enabled = (bool) $user->geolocation_enabled;
         $this->is_admin = (bool) $user->is_admin;
 
@@ -280,6 +286,9 @@ class UserManagementComponent extends Component
             ],
             'vacation_calculation_type' => ['required', Rule::in(['natural', 'working'])],
             'vacation_working_days' => ['required', 'integer', 'min:0', 'max:365'],
+            'seniority_date' => ['nullable', 'date', 'after:1950-01-01', 'before_or_equal:today'],
+            'contract_start_date' => ['nullable', 'date', 'after:1950-01-01'],
+            'contract_end_date' => ['nullable', 'date', 'after_or_equal:contract_start_date'],
             'geolocation_enabled' => ['boolean'],
             'team_id' => ['required', Rule::in(array_map('strval', $allowedTeamIds))],
             'team_role' => ['required', Rule::in(['admin', 'user', 'editor', 'inspect', 'owner'])],
@@ -317,6 +326,9 @@ class UserManagementComponent extends Component
                     'email' => $this->email,
                     'vacation_calculation_type' => $this->vacation_calculation_type,
                     'vacation_working_days' => (int) $this->vacation_working_days,
+                    'seniority_date' => $this->seniority_date ?: null,
+                    'contract_start_date' => $this->contract_start_date ?: null,
+                    'contract_end_date' => $this->contract_end_date ?: null,
                     'geolocation_enabled' => (bool) $this->geolocation_enabled,
                 ];
 
@@ -359,6 +371,9 @@ class UserManagementComponent extends Component
                     'password' => Hash::make($this->password),
                     'vacation_calculation_type' => $this->vacation_calculation_type,
                     'vacation_working_days' => (int) $this->vacation_working_days,
+                    'seniority_date' => $this->seniority_date ?: null,
+                    'contract_start_date' => $this->contract_start_date ?: null,
+                    'contract_end_date' => $this->contract_end_date ?: null,
                     'geolocation_enabled' => (bool) $this->geolocation_enabled,
                     'current_team_id' => $targetTeam->id,
                     'email_verified_at' => now(),
@@ -495,6 +510,9 @@ class UserManagementComponent extends Component
         $this->password_confirmation = '';
         $this->vacation_calculation_type = 'natural';
         $this->vacation_working_days = 22;
+        $this->seniority_date = '';
+        $this->contract_start_date = '';
+        $this->contract_end_date = '';
         $this->geolocation_enabled = false;
         $this->is_admin = false;
         $this->team_id = '';

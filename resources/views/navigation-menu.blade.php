@@ -19,9 +19,24 @@
                     <x-nav-link href="{{ route('inicio') }}" :active="request()->routeIs('inicio')">
                         {{ __('Start') }}
                     </x-nav-link>
-                    <x-nav-link href="{{ route('calendar') }}" :active="request()->routeIs('calendar')">
-                        {{ __('Calendar') }}
-                    </x-nav-link>
+                    <div class="relative inline-flex items-center" x-data="{ openCalendarDropdown: false }">
+                        <x-nav-link href="{{ route('calendar') }}" :active="request()->routeIs('calendar*')" class="pr-1">
+                            {{ __('Calendar') }}
+                        </x-nav-link>
+                        <button type="button" @click="openCalendarDropdown = !openCalendarDropdown" @click.away="openCalendarDropdown = false" class="p-1 text-gray-400 hover:text-gray-600 focus:outline-none">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                        <div x-show="openCalendarDropdown" style="display: none;" class="absolute left-0 top-full mt-1 w-64 bg-white rounded-xl shadow-lg border border-gray-100 py-1.5 z-50">
+                            <a href="{{ route('calendar') }}" class="block px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 flex items-center space-x-2">
+                                <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                <span>Vista Mensual / Semanal</span>
+                            </a>
+                            <a href="{{ route('calendar.annual') }}" class="block px-4 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 flex items-center space-x-2">
+                                <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                                <span>Calendario Anual (Vacaciones)</span>
+                            </a>
+                        </div>
+                    </div>
                     <x-nav-link href="{{ route('events') }}" :active="request()->routeIs('events')">
                         {{ __('Events') }}
                     </x-nav-link>
@@ -334,6 +349,9 @@
                         </x-responsive-nav-link>
                         <x-responsive-nav-link href="{{ route('calendar') }}" :active="request()->routeIs('calendar')">
                             {{ __('Calendar') }}
+                        </x-responsive-nav-link>
+                        <x-responsive-nav-link href="{{ route('calendar.annual') }}" :active="request()->routeIs('calendar.annual')">
+                            {{ __('Calendario Anual (Vacaciones)') }}
                         </x-responsive-nav-link>
                         <x-responsive-nav-link href="{{ route('stats') }}" :active="request()->routeIs('stats')">
                             {{ __('Stats') }}

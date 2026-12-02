@@ -122,6 +122,9 @@ class User extends Authenticatable
         'week_starts_on',
         'vacation_calculation_type',
         'vacation_working_days',
+        'seniority_date',
+        'contract_start_date',
+        'contract_end_date',
         'geolocation_enabled',
         'is_admin',
         'locale',
@@ -149,6 +152,9 @@ class User extends Authenticatable
         'is_admin' => 'boolean',
         'vacation_calculation_type' => 'string',
         'vacation_working_days' => 'integer',
+        'seniority_date' => 'date',
+        'contract_start_date' => 'date',
+        'contract_end_date' => 'date',
         'geolocation_enabled' => 'boolean',
     ];
 
@@ -613,5 +619,21 @@ class User extends Authenticatable
         }
         
         return 30; // Natural days default
+    }
+
+    /**
+     * Relación con balances de asuntos propios
+     */
+    public function personalDayBalances(): HasMany
+    {
+        return $this->hasMany(PersonalDayBalance::class);
+    }
+
+    /**
+     * Relación con periodos no computables para antigüedad
+     */
+    public function nonComputablePeriods(): HasMany
+    {
+        return $this->hasMany(UserNonComputablePeriod::class);
     }
 }

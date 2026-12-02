@@ -17,6 +17,7 @@ class Kernel extends ConsoleKernel
     {
         $schedule->command('events:autoclose')->everyTenMinutes();
         $schedule->command('events:cleanup')->dailyAt('03:00');
+        $schedule->command('hr:process-personal-days')->dailyAt('00:05');
     }
 
     /**

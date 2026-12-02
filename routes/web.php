@@ -69,6 +69,11 @@ Route::middleware([
     Route::get('/calendario', function () {
         return view('calendar');
     })->name('calendar');
+
+    // Annual Vacation & Personal Days Calendar
+    Route::get('/calendario-anual', function () {
+        return view('calendar-annual');
+    })->name('calendar.annual');
     
     // Statistics - User stats dashboard
     Route::get('/estadisticas', StatsComponent::class)->name('stats');

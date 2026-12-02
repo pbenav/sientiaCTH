@@ -3,6 +3,12 @@
 <x-section-border />
 
 <div class="mt-10 sm:mt-0">
+    @livewire('teams.update-team-annual-leave-config-form', ['team' => $team])
+</div>
+
+<x-section-border />
+
+<div class="mt-10 sm:mt-0">
     @include('teams.team-information', ['team' => $team])
 </div>
 
