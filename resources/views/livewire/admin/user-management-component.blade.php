@@ -370,7 +370,8 @@
                     @endif
                 </div>
 
-                <!-- Antigüedad y Contratación (TREBEP) -->
+                <!-- Antigüedad y Contratación (TREBEP) - Solo si el equipo actual permite asuntos propios -->
+                @if (auth()->user()?->currentTeam?->allowsPersonalDays())
                 <div class="pt-3 border-t border-gray-100">
                     <h4 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Antigüedad y Contratación (TREBEP / Asuntos Particulares)</h4>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -393,6 +394,7 @@
                         </div>
                     </div>
                 </div>
+                @endif
 
                 <!-- Opciones adicionales -->
                 <div class="pt-2 flex flex-col space-y-2">

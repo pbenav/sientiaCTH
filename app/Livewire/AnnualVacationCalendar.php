@@ -170,9 +170,16 @@ class AnnualVacationCalendar extends Component
 
         // Personal days quota from TREBEP calculation engine & balance ledger
         $team = $this->getActiveTeam($user);
-        $service = app(PersonalDaysService::class);
-        $balance = $service->syncBalanceForYear($user, $this->year, $team?->id);
-        $this->personalQuota = $balance->total_allocated;
+        if ($team && $team->allowsPersonalDays()) {
+            $service = app(PersonalDaysService::class);
+            $balance = $service->syncBalanceForYear($user, $this->year, $team->id);
+            $this->personalQuota = $balance->total_allocated;
+        } else {
+            $this->personalQuota = 0;
+            if ($this->currentTool === 'toggle_personal') {
+                $this->currentTool = 'cycle';
+            }
+        }
     }
 
     /**
@@ -278,10 +285,19 @@ class AnnualVacationCalendar extends Component
 
     public function setTool(string $tool)
     {
+        if ($tool === 'toggle_personal') {
+            $team = $this->getActiveTeam($this->getTargetUser());
+            if (!$team || !$team->allowsPersonalDays()) {
+                $this->currentTool = 'cycle';
+                $this->setFeedback('Este equipo no tiene habilitada la gestión de días de asuntos propios.', 'error');
+                return;
+            }
+        }
+
         $this->currentTool = $tool;
     }
 
-    public function saveQuotas(int $currentVacation, int $previousVacation, int $personal)
+    public function saveQuotas(int $currentVacation, int $previousVacation, int $personal = 0)
     {
         $currentUser = Auth::user();
         if (!($currentUser->is_admin || $currentUser->isTeamAdmin())) {
@@ -306,10 +322,13 @@ class AnnualVacationCalendar extends Component
             );
         }
 
-        $user->meta()->updateOrCreate(
-            ['meta_key' => 'personal_days_quota_' . $this->year],
-            ['meta_value' => (string) $personal]
-        );
+        $activeTeam = $this->getActiveTeam($user);
+        if ($activeTeam && $activeTeam->allowsPersonalDays()) {
+            $user->meta()->updateOrCreate(
+                ['meta_key' => 'personal_days_quota_' . $this->year],
+                ['meta_value' => (string) $personal]
+            );
+        }
 
         $this->loadUserQuotas();
         $this->setFeedback('Cupos anuales actualizados correctamente.', 'success');
@@ -342,6 +361,13 @@ class AnnualVacationCalendar extends Component
 
         $date = Carbon::parse($dateString);
         $holidays = $this->getHolidaysForYear();
+
+        // Si el equipo no permite asuntos propios, bloquear la herramienta toggle_personal
+        if ($this->currentTool === 'toggle_personal' && !$team->allowsPersonalDays()) {
+            $this->currentTool = 'cycle';
+            $this->setFeedback('Este equipo no tiene habilitada la gestión de días de asuntos propios.', 'error');
+            return;
+        }
 
         // Si el usuario intenta asignar sobre un fin de semana o festivo oficial (a menos que use la herramienta clear)
         if ($this->currentTool !== 'clear') {
@@ -525,7 +551,10 @@ class AnnualVacationCalendar extends Component
         }
 
         $stats = $this->computeStats();
-        $sequence = ['none', 'vacation_current', 'vacation_previous', 'personal'];
+        $allowsPersonal = $team->allowsPersonalDays();
+        $sequence = $allowsPersonal
+            ? ['none', 'vacation_current', 'vacation_previous', 'personal']
+            : ['none', 'vacation_current', 'vacation_previous'];
         $currentIdx = array_search($currentState, $sequence, true);
         if ($currentIdx === false) {
             $currentIdx = 0;
@@ -799,6 +828,11 @@ class AnnualVacationCalendar extends Component
         $team = $this->getActiveTeam($targetUser);
         if (!$team) {
             $this->setFeedback('No se pudo determinar el equipo activo.', 'error');
+            return;
+        }
+
+        if ($toolType === 'toggle_personal' && !$team->allowsPersonalDays()) {
+            $this->setFeedback('Este equipo no tiene habilitada la gestión de días de asuntos propios.', 'error');
             return;
         }
 
@@ -1381,8 +1415,9 @@ class AnnualVacationCalendar extends Component
 
         $targetUser = $this->getTargetUser();
         $activeTeam = $this->getActiveTeam($targetUser);
+        $allowsPersonalDays = $activeTeam ? $activeTeam->allowsPersonalDays() : false;
         $personalBalance = null;
-        if ($targetUser) {
+        if ($targetUser && $allowsPersonalDays) {
             $service = app(PersonalDaysService::class);
             $personalBalance = $service->syncBalanceForYear($targetUser, $this->year, $activeTeam?->id);
         }
@@ -1397,6 +1432,7 @@ class AnnualVacationCalendar extends Component
             'targetUser' => $targetUser,
             'personalBalance' => $personalBalance,
             'teamColors' => $this->resolveTeamColors($activeTeam),
+            'allowsPersonalDays' => $allowsPersonalDays,
         ]);
     }
 }

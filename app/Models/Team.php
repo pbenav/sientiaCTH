@@ -117,6 +117,7 @@ class Team extends JetstreamTeam
         'max_member_teams' => 'integer',
         'force_max_workday_duration' => 'boolean',
         'max_workday_duration_minutes' => 'integer',
+        'allow_personal_days' => 'boolean',
     ];
 
     /**
@@ -139,6 +140,7 @@ class Team extends JetstreamTeam
         'max_member_teams',
         'force_max_workday_duration',
         'max_workday_duration_minutes',
+        'allow_personal_days',
     ];
 
     /**
@@ -180,6 +182,14 @@ class Team extends JetstreamTeam
     public function isWelcomeTeam(): bool
     {
         return $this->name === self::WELCOME_TEAM_NAME;
+    }
+
+    /**
+     * Indica si este equipo tiene habilitada la gestión de días de asuntos propios/particulares.
+     */
+    public function allowsPersonalDays(): bool
+    {
+        return (bool) ($this->allow_personal_days ?? true);
     }
 
     /**

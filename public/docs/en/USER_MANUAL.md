@@ -196,6 +196,7 @@ Plan and review your entire working year at a glance from the annual vacation ca
   - **Calendar days (30 days)**: Counts every calendar day within the selected date range.
 - **Previous-Year Carryover**: Tracks unused vacation days carried over from the prior year with live remaining counters.
 - **Cycle Mode (Quick Click)**: Active by default, lets you click a day repeatedly to cycle through *Vacation*, *Carryover*, *Personal Days*, and *Clear* (or pick any specific tool from the toolbar).
+- **Per-Team Personal Days Switch**: Team preferences include a toggle to enable or disable personal days management per team. When disabled for a team, all personal-day tools, counters, forms, and TREBEP calculations are automatically hidden.
 - **Unified Effective-Day Accounting**: Effective days match across the Annual Calendar, Events view, Exports, and Dashboard KPIs, styled with your active team's real event type colors.
 
 ---

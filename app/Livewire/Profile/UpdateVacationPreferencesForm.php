@@ -57,8 +57,10 @@ class UpdateVacationPreferencesForm extends Component
             'contract_end_date' => !empty($this->state['contract_end_date']) ? $this->state['contract_end_date'] : null,
         ])->save();
 
-        // Resincronizar balance TREBEP con los nuevos datos de antigüedad/contrato
-        app(\App\Services\PersonalDaysService::class)->syncBalanceForYear($user, (int) now()->year);
+        // Resincronizar balance TREBEP con los nuevos datos de antigüedad/contrato solo si el equipo permite asuntos propios
+        if ($user->currentTeam && $user->currentTeam->allowsPersonalDays()) {
+            app(\App\Services\PersonalDaysService::class)->syncBalanceForYear($user, (int) now()->year);
+        }
 
         $this->dispatch('saved');
 
@@ -107,8 +109,12 @@ class UpdateVacationPreferencesForm extends Component
 
     public function render()
     {
+        $team = Auth::user()->currentTeam;
+        $allowsPersonalDays = $team ? $team->allowsPersonalDays() : false;
+
         return view('livewire.profile.update-vacation-preferences-form', [
-            'estimatedTrebep' => $this->estimatedTrebepDays,
+            'allowsPersonalDays' => $allowsPersonalDays,
+            'estimatedTrebep' => $allowsPersonalDays ? $this->estimatedTrebepDays : null,
         ]);
     }
 }

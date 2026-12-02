@@ -282,9 +282,12 @@ class PersonalDaysService
         $currentYear = $currentDate->year;
         $usersUpdated = 0;
 
-        $users = User::whereNotNull('seniority_date')->get();
+        $users = User::with('currentTeam')->whereNotNull('seniority_date')->get();
 
         foreach ($users as $user) {
+            if ($user->currentTeam && !$user->currentTeam->allowsPersonalDays()) {
+                continue;
+            }
             // Comprobar trienios a fecha de ayer vs fecha de hoy
             $trienniumsYesterday = $this->calculateTrienniums($user, $currentDate->copy()->subDay());
             $trienniumsToday = $this->calculateTrienniums($user, $currentDate);
@@ -311,10 +314,13 @@ class PersonalDaysService
     public function processCarryoverExpirations(Carbon $currentDate): int
     {
         $year = $currentDate->year;
-        $configs = TeamAnnualLeaveConfig::where('year', $year)->get();
+        $configs = TeamAnnualLeaveConfig::with('team')->where('year', $year)->get();
         $expiredCount = 0;
 
         foreach ($configs as $config) {
+            if ($config->team && !$config->team->allowsPersonalDays()) {
+                continue;
+            }
             $deadline = Carbon::create($year, $config->carryover_deadline_month, $config->carryover_deadline_day)->endOfDay();
             if ($currentDate->gt($deadline)) {
                 $affected = PersonalDayBalance::where('team_id', $config->team_id)

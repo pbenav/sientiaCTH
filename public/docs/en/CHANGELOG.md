@@ -14,6 +14,7 @@ This document collects the most important milestones in the evolution of **sient
 - **Built-in TREBEP Engine**: Automatic quota calculation for annual vacation (22 working days or 30 calendar days mode), personal days, and seniority bonus days.
 - **Previous-Year Carryover**: Real-time breakdown of carryover days from the previous year with quota validation and automatic tool reset when exhausted.
 - **Cycle Mode Default Tool (`cycle`)**: Quick-click tool cycling sequentially through *Vacation*, *Carryover Vacation*, *Personal Days*, and *Clear* without switching buttons manually on every click.
+- **Per-Team Personal Days Switch**: New team setting toggle (`allow_personal_days`) to enable or disable personal days management per team, hiding personal-day tools, summary cards, suggestions, and TREBEP forms on teams that do not use them.
 - **Team Event Colors**: The annual calendar renders the actual colors configured on the active team's `EventType` records.
 
 ### Unified Effective-Day Accounting

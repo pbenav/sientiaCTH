@@ -120,7 +120,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                     {{-- Tool 0: Modo Ciclo (rota automáticamente entre los estados disponibles en cada clic) --}}
                     <button type="button" wire:click="setTool('cycle')"
-                            title="Cada clic sobre un día rota al siguiente estado disponible (Vacaciones → Remanente en enero → Asuntos Propios → Vacío)"
+                            title="{{ $allowsPersonalDays ? 'Cada clic sobre un día rota al siguiente estado disponible (Vacaciones → Remanente en enero → Asuntos Propios → Vacío)' : 'Cada clic sobre un día rota al siguiente estado disponible (Vacaciones → Remanente en enero → Vacío)' }}"
                             class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border flex items-center space-x-1.5 {{ $currentTool === 'cycle' ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-300 ring-offset-1 shadow' : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100' }}">
                         <svg class="w-3.5 h-3.5 {{ $currentTool === 'cycle' ? 'text-white' : 'text-indigo-600' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                         <span>Modo Ciclo</span>
@@ -142,13 +142,15 @@
                         <span>{{ $vacLabel }} {{ $year - 1 }} (Remanente)</span>
                     </button>
 
-                    {{-- Tool 3: Asuntos propios (color del equipo) --}}
-                    <button type="button" wire:click="setTool('toggle_personal')"
-                            style="{{ $currentTool === 'toggle_personal' ? "background-color: {$persColor}; color: {$persText}; border-color: {$persColor};" : "border-color: {$persColor}; color: #1f2937;" }}"
-                            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border flex items-center space-x-1.5 {{ $currentTool === 'toggle_personal' ? 'ring-2 ring-offset-1 ring-gray-400 shadow' : 'bg-white hover:bg-gray-50' }}">
-                        <span class="w-3 h-3 rounded-full inline-block border border-black/20" style="background-color: {{ $persColor }};"></span>
-                        <span>{{ $persLabel }}</span>
-                    </button>
+                    {{-- Tool 3: Asuntos propios (solo si el equipo los tiene habilitados) --}}
+                    @if ($allowsPersonalDays)
+                        <button type="button" wire:click="setTool('toggle_personal')"
+                                style="{{ $currentTool === 'toggle_personal' ? "background-color: {$persColor}; color: {$persText}; border-color: {$persColor};" : "border-color: {$persColor}; color: #1f2937;" }}"
+                                class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border flex items-center space-x-1.5 {{ $currentTool === 'toggle_personal' ? 'ring-2 ring-offset-1 ring-gray-400 shadow' : 'bg-white hover:bg-gray-50' }}">
+                            <span class="w-3 h-3 rounded-full inline-block border border-black/20" style="background-color: {{ $persColor }};"></span>
+                            <span>{{ $persLabel }}</span>
+                        </button>
+                    @endif
 
                     {{-- Tool 4: Limpiar / Borrar día --}}
                     <button type="button" wire:click="setTool('clear')"
@@ -192,7 +194,7 @@
         $persText = $teamColors['personal']['text'] ?? '#ffffff';
         $persLabel = $teamColors['personal']['label'] ?? 'Asuntos Propios';
     @endphp
-    <div class="summary-cards-grid grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="summary-cards-grid grid grid-cols-1 {{ $allowsPersonalDays ? 'md:grid-cols-3' : 'md:grid-cols-2' }} gap-4">
         {{-- Card 1: Vacaciones Año en Curso --}}
         <div class="summary-card bg-white rounded-2xl p-4 shadow-sm border border-gray-200 border-l-4" style="border-left-color: {{ $vacColor }};">
             <div class="summary-card-header flex items-center justify-between mb-2">
@@ -270,7 +272,8 @@
             </div>
         </div>
 
-        {{-- Card 3: Asuntos Propios (TREBEP) --}}
+        {{-- Card 3: Asuntos Propios (TREBEP) - Solo si el equipo los tiene habilitados --}}
+        @if ($allowsPersonalDays)
         <div class="summary-card bg-white rounded-2xl p-4 shadow-sm border border-gray-200 border-l-4" style="border-left-color: {{ $persColor }};">
             <div class="summary-card-header flex items-center justify-between mb-2">
                 <div class="flex items-center space-x-2">
@@ -311,6 +314,7 @@
                 </div>
             @endif
         </div>
+        @endif
     </div>
 
     {{-- Main Content Area: Calendar vs Optimizer --}}
@@ -420,10 +424,12 @@
                         <span class="w-3.5 h-3.5 rounded border border-black/15 inline-block" style="background-color: {{ $carryColor }};"></span>
                         <span>{{ $vacLabel }} {{ $year - 1 }} Remanente ({{ $stats['vacation_previous_total'] }}/{{ $vacationQuotaPrevious }} días)</span>
                     </div>
-                    <div class="flex items-center space-x-1.5">
-                        <span class="w-3.5 h-3.5 rounded-full border border-black/15 inline-block" style="background-color: {{ $persColor }};"></span>
-                        <span>{{ $persLabel }} ({{ $stats['personal_total'] }}/{{ $personalQuota }} días)</span>
-                    </div>
+                    @if ($allowsPersonalDays)
+                        <div class="flex items-center space-x-1.5">
+                            <span class="w-3.5 h-3.5 rounded-full border border-black/15 inline-block" style="background-color: {{ $persColor }};"></span>
+                            <span>{{ $persLabel }} ({{ $stats['personal_total'] }}/{{ $personalQuota }} días)</span>
+                        </div>
+                    @endif
                     <div class="flex items-center space-x-1.5">
                         <span class="w-3.5 h-3.5 rounded bg-red-600 border border-red-700 text-white flex items-center justify-center font-bold text-[9px]"></span>
                         <span>Festivo Oficial / Trasladado</span>
@@ -502,11 +508,13 @@
                                             class="px-3 py-1.5 hover:opacity-90 rounded-xl text-xs font-semibold shadow-sm transition-all">
                                         Pedir como {{ $vacLabel }}
                                     </button>
-                                    <button type="button" wire:click="applySuggestion('{{ $sug['start'] }}', '{{ $sug['end'] }}', 'toggle_personal')" 
-                                            style="background-color: {{ $persColor }}; color: {{ $persText }};"
-                                            class="px-3 py-1.5 hover:opacity-90 rounded-xl text-xs font-semibold shadow-sm transition-all">
-                                        {{ $persLabel }}
-                                    </button>
+                                    @if ($allowsPersonalDays)
+                                        <button type="button" wire:click="applySuggestion('{{ $sug['start'] }}', '{{ $sug['end'] }}', 'toggle_personal')" 
+                                                style="background-color: {{ $persColor }}; color: {{ $persText }};"
+                                                class="px-3 py-1.5 hover:opacity-90 rounded-xl text-xs font-semibold shadow-sm transition-all">
+                                            {{ $persLabel }}
+                                        </button>
+                                    @endif
                                 </div>
                             </div>
                         </div>
@@ -542,7 +550,9 @@
                         Configurar Cupos de {{ $targetUser?->name }} (Año {{ $year }})
                     </h3>
                     <p class="text-xs text-gray-500 mb-5">
-                        Ajusta los días asignados de vacaciones del año, remanente del año anterior y días de asuntos propios.
+                        {{ $allowsPersonalDays
+                            ? 'Ajusta los días asignados de vacaciones del año, remanente del año anterior y días de asuntos propios.'
+                            : 'Ajusta los días asignados de vacaciones del año y el remanente del año anterior.' }}
                     </p>
 
                     <div class="space-y-4">
@@ -560,13 +570,15 @@
                             <input type="number" wire:model.defer="vacationQuotaPrevious" min="0" max="60" 
                                    class="w-full text-sm rounded-xl border-gray-300 focus:border-cyan-500 focus:ring-cyan-500 shadow-sm" />
                         </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-700 mb-1">
-                                Días de Asuntos Propios:
-                            </label>
-                            <input type="number" wire:model.defer="personalQuota" min="0" max="30" 
-                                   class="w-full text-sm rounded-xl border-gray-300 focus:border-orange-500 focus:ring-orange-500 shadow-sm" />
-                        </div>
+                        @if ($allowsPersonalDays)
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1">
+                                    Días de Asuntos Propios:
+                                </label>
+                                <input type="number" wire:model.defer="personalQuota" min="0" max="30" 
+                                       class="w-full text-sm rounded-xl border-gray-300 focus:border-orange-500 focus:ring-orange-500 shadow-sm" />
+                            </div>
+                        @endif
                     </div>
 
                     <div class="mt-6 flex justify-end space-x-3">

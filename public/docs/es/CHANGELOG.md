@@ -14,6 +14,7 @@ Este documento recoge los hitos más importantes en la evolución de **sientiaCT
 - **Motor TREBEP Integrado**: Cálculo automático de cupos anuales (22 días hábiles o 30 días naturales), días de asuntos propios y días adicionales por antigüedad (trienios).
 - **Remanente del Año Anterior**: Desglose automático y en tiempo real de días remanentes del ejercicio anterior, con validación de límites y reseteo automático cuando no quedan días disponibles.
 - **Modo Ciclo por Defecto (`cycle`)**: Herramienta de clic rápido que alterna secuencialmente entre *Vacaciones*, *Vacaciones remanentes*, *Asuntos propios* y *Borrar* sin necesidad de cambiar manualmente de botón en cada pulsación.
+- **Switch de Asuntos Propios por Equipo**: Nueva preferencia en la configuración del equipo (`allow_personal_days`) para habilitar o deshabilitar la gestión de días de asuntos propios, ocultando herramientas, contadores, sugerencias y formularios TREBEP en equipos que no dispongan de este permiso.
 - **Colores Reales del Equipo**: El calendario anual aplica automáticamente la paleta real configurada en los `EventType` del equipo activo.
 
 ### Contabilidad Unificada de Días Efectivos

@@ -41,6 +41,7 @@ yarn-error.log
 /nbproject
 *.sql
 *.csv
+run.sh
 
 # Archivos de script
 act_servers.sh

@@ -13,6 +13,7 @@ class UpdateTeamAnnualLeaveConfigForm extends Component
     public Team $team;
     public int $year;
 
+    public bool $allow_personal_days = true;
     public int $base_personal_days = 6;
     public int $extra_calendar_days = 0;
     public int $carryover_deadline_month = 1;
@@ -23,6 +24,7 @@ class UpdateTeamAnnualLeaveConfigForm extends Component
     {
         $this->team = $team;
         $this->year = (int) now()->year;
+        $this->allow_personal_days = $team->allowsPersonalDays();
         $this->loadConfig();
     }
 
@@ -55,6 +57,7 @@ class UpdateTeamAnnualLeaveConfigForm extends Component
         Gate::authorize('update', $this->team);
 
         $this->validate([
+            'allow_personal_days' => 'boolean',
             'year' => 'required|integer|min:2020|max:2050',
             'base_personal_days' => 'required|integer|min:0|max:30',
             'extra_calendar_days' => 'required|integer|min:0|max:15',
@@ -63,21 +66,27 @@ class UpdateTeamAnnualLeaveConfigForm extends Component
             'notes' => 'nullable|string|max:500',
         ]);
 
-        TeamAnnualLeaveConfig::updateOrCreate(
-            ['team_id' => $this->team->id, 'year' => $this->year],
-            [
-                'base_personal_days' => $this->base_personal_days,
-                'extra_calendar_days' => $this->extra_calendar_days,
-                'carryover_deadline_month' => $this->carryover_deadline_month,
-                'carryover_deadline_day' => $this->carryover_deadline_day,
-                'notes' => $this->notes,
-            ]
-        );
+        $this->team->forceFill([
+            'allow_personal_days' => (bool) $this->allow_personal_days,
+        ])->save();
 
-        // Resincronizar balances de los miembros del equipo para este año
-        $service = app(PersonalDaysService::class);
-        foreach ($this->team->allUsers() as $member) {
-            $service->syncBalanceForYear($member, $this->year);
+        if ($this->allow_personal_days) {
+            TeamAnnualLeaveConfig::updateOrCreate(
+                ['team_id' => $this->team->id, 'year' => $this->year],
+                [
+                    'base_personal_days' => $this->base_personal_days,
+                    'extra_calendar_days' => $this->extra_calendar_days,
+                    'carryover_deadline_month' => $this->carryover_deadline_month,
+                    'carryover_deadline_day' => $this->carryover_deadline_day,
+                    'notes' => $this->notes,
+                ]
+            );
+
+            // Resincronizar balances de los miembros del equipo para este año
+            $service = app(PersonalDaysService::class);
+            foreach ($this->team->allUsers() as $member) {
+                $service->syncBalanceForYear($member, $this->year, $this->team->id);
+            }
         }
 
         $this->dispatch('saved');

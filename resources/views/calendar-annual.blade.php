@@ -1,9 +1,12 @@
 <x-app-layout>
     <x-slot name="header">
         <div class="flex items-center justify-between">
+            @php
+                $headerAllowsPersonalDays = auth()->user()?->currentTeam ? auth()->user()->currentTeam->allowsPersonalDays() : false;
+            @endphp
             <h2 class="font-semibold text-xl text-gray-800 leading-tight flex items-center space-x-2">
                 <span>📅</span>
-                <span>{{ __('Calendario Anual de Vacaciones y Asuntos Propios') }}</span>
+                <span>{{ $headerAllowsPersonalDays ? __('Calendario Anual de Vacaciones y Asuntos Propios') : __('Calendario Anual de Vacaciones') }}</span>
             </h2>
             <div class="flex items-center space-x-2">
                 <a href="{{ route('calendar') }}" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors">

@@ -1,10 +1,12 @@
 <x-form-section submit="updateVacationPreferences">
     <x-slot name="title">
-        {{ __('Vacaciones y Asuntos Particulares (TREBEP)') }}
+        {{ $allowsPersonalDays ? __('Vacaciones y Asuntos Particulares (TREBEP)') : __('Preferencias de Vacaciones') }}
     </x-slot>
 
     <x-slot name="description">
-        {{ __('Configure sus preferencias de cálculo de vacaciones anuales, fecha de antigüedad reconocida y fechas de contratación para el cómputo automático de trienios y asuntos particulares.') }}
+        {{ $allowsPersonalDays
+            ? __('Configure sus preferencias de cálculo de vacaciones anuales, fecha de antigüedad reconocida y fechas de contratación para el cómputo automático de trienios y asuntos particulares.')
+            : __('Configure sus preferencias de cálculo de vacaciones anuales (días naturales o días hábiles).') }}
     </x-slot>
 
     <x-slot name="form">
@@ -76,7 +78,8 @@
             </p>
         </div>
 
-        <!-- Antigüedad y Contratación (TREBEP) -->
+        <!-- Antigüedad y Contratación (TREBEP) - Solo si el equipo tiene habilitados los Asuntos Propios -->
+        @if ($allowsPersonalDays && $estimatedTrebep)
         <div class="col-span-6 border-t border-gray-200 pt-5">
             <h4 class="text-sm font-semibold text-gray-900 mb-1">
                 {{ __('Antigüedad y Contratación (Cómputo de Asuntos Particulares)') }}
@@ -161,6 +164,7 @@
                 </div>
             </div>
         </div>
+        @endif
     </x-slot>
 
     <x-slot name="actions">

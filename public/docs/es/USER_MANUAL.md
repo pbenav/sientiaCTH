@@ -195,6 +195,7 @@ Desde el planificador anual puedes organizar y consultar todo tu año laboral de
   - **Días naturales (30 días)**: Contabiliza todos los días del rango seleccionado.
 - **Vacaciones Remanentes**: Gestiona los días no consumidos del año anterior con su propio contador desglosado en tiempo real.
 - **Modo Ciclo (Clic Rápido)**: Seleccionado por defecto, permite ir rotando con cada clic sobre un día entre *Vacaciones*, *Remanentes*, *Asuntos propios* y *Borrar* (o seleccionar cualquier herramienta manualmente en la barra superior).
+- **Control de Asuntos Propios por Equipo**: En las preferencias del equipo (*Configuración del equipo*) existe un interruptor para activar o desactivar la gestión de días de asuntos propios. En equipos que no disfrutan de este permiso, sus herramientas, tarjetas, formularios y cálculos TREBEP se ocultan automáticamente.
 - **Contabilidad Unificada**: Los días efectivos contabilizados en el Calendario Anual, la vista de Eventos, los Informes/Exportaciones y el Dashboard coinciden siempre al 100%, respetando los colores propios de los tipos de evento de tu equipo.
 
 ---
