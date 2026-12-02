@@ -22,6 +22,7 @@ sientiaCTH es una solución integral de código abierto para la gestión del con
 - **Sistema de Permisos**: 60+ permisos granulares con 4 roles predefinidos
 - **Centros de Trabajo**: Gestión de múltiples ubicaciones con geolocalización
 - **Gestión de Festivos**: Calendario automático con API de festivos oficiales
+- **Calendario Anual de Vacaciones (TREBEP)**: Planificación anual con modo días hábiles/naturales, control de remanentes del año anterior, Modo Ciclo de clic rápido y contabilidad unificada excluyendo fines de semana y festivos
 
 ### 📊 Reportes y Analytics
 - **Informes Profesionales**: Exportación en PDF (Browsershot), Excel y CSV

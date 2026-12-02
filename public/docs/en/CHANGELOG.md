@@ -8,6 +8,20 @@ This document collects the most important milestones in the evolution of **sient
 
 ---
 
+## 🏖️ December 2026 (v1.3.0) - Annual Vacation Calendar & TREBEP Engine
+
+### Annual Vacation & Personal Days Planner
+- **Built-in TREBEP Engine**: Automatic quota calculation for annual vacation (22 working days or 30 calendar days mode), personal days, and seniority bonus days.
+- **Previous-Year Carryover**: Real-time breakdown of carryover days from the previous year with quota validation and automatic tool reset when exhausted.
+- **Cycle Mode Default Tool (`cycle`)**: Quick-click tool cycling sequentially through *Vacation*, *Carryover Vacation*, *Personal Days*, and *Clear* without switching buttons manually on every click.
+- **Team Event Colors**: The annual calendar renders the actual colors configured on the active team's `EventType` records.
+
+### Unified Effective-Day Accounting
+- **Weekend & Holiday Exclusion**: In working-days mode (and always for Personal Days), multi-day vacation events automatically exclude Saturdays, Sundays, and official holidays; in 30 calendar-days mode, all days in the range are counted.
+- **Cross-View Consistency**: Unified effective-day computation (`Event::getEffectiveDaysForUser()`) shared across the Annual Calendar, Events view, Exports, and Dashboard statistics so counters always match.
+
+---
+
 ## 🎨 April 2026 (v1.2.0) - Interface Restoration and UX Improvement
 
 ### Clock-in Pad (Numpad) Redesign

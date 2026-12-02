@@ -188,6 +188,15 @@ El calendario te permite visualizar de forma gráfica tu jornada laboral. Puedes
 ### Configuración de Horarios
 Tu administrador asigna un horario base, pero puedes consultar tus turnos y días festivos directamente desde esta sección. Los días festivos se importan automáticamente para facilitar la planificación.
 
+### 🏖️ Calendario Anual de Vacaciones y Asuntos Propios (Motor TREBEP)
+Desde el planificador anual puedes organizar y consultar todo tu año laboral de un vistazo:
+- **Modos de Cómputo (Hábiles vs. Naturales)**:
+  - **Días hábiles (22 días base + antigüedad)**: Excluye automáticamente fines de semana y festivos, tanto al marcar días sueltos como al registrar vacaciones multidía en Eventos.
+  - **Días naturales (30 días)**: Contabiliza todos los días del rango seleccionado.
+- **Vacaciones Remanentes**: Gestiona los días no consumidos del año anterior con su propio contador desglosado en tiempo real.
+- **Modo Ciclo (Clic Rápido)**: Seleccionado por defecto, permite ir rotando con cada clic sobre un día entre *Vacaciones*, *Remanentes*, *Asuntos propios* y *Borrar* (o seleccionar cualquier herramienta manualmente en la barra superior).
+- **Contabilidad Unificada**: Los días efectivos contabilizados en el Calendario Anual, la vista de Eventos, los Informes/Exportaciones y el Dashboard coinciden siempre al 100%, respetando los colores propios de los tipos de evento de tu equipo.
+
 ---
 
 ## 7. Informes y Estadísticas

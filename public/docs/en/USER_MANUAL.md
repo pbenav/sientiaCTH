@@ -189,6 +189,15 @@ The calendar allows you to graphically visualize your workday. You can switch be
 ### Schedule Configuration
 Your administrator assigns a base schedule, but you can check your shifts and holidays directly from this section. Holidays are automatically imported for easier planning.
 
+### 🏖️ Annual Vacation & Personal Days Calendar (TREBEP Engine)
+Plan and review your entire working year at a glance from the annual vacation calendar:
+- **Working vs. Calendar Days Modes**:
+  - **Working days (22 base days + seniority)**: Automatically excludes weekends and official holidays, both for single-day markings and multi-day vacation entries created in Events.
+  - **Calendar days (30 days)**: Counts every calendar day within the selected date range.
+- **Previous-Year Carryover**: Tracks unused vacation days carried over from the prior year with live remaining counters.
+- **Cycle Mode (Quick Click)**: Active by default, lets you click a day repeatedly to cycle through *Vacation*, *Carryover*, *Personal Days*, and *Clear* (or pick any specific tool from the toolbar).
+- **Unified Effective-Day Accounting**: Effective days match across the Annual Calendar, Events view, Exports, and Dashboard KPIs, styled with your active team's real event type colors.
+
 ---
 
 ## 7. Reports and Statistics

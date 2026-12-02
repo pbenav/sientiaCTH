@@ -8,6 +8,20 @@ Este documento recoge los hitos más importantes en la evolución de **sientiaCT
 
 ---
 
+## 🏖️ Diciembre 2026 (v1.3.0) - Calendario Anual de Vacaciones y Motor TREBEP
+
+### Planificador Anual de Vacaciones y Asuntos Propios
+- **Motor TREBEP Integrado**: Cálculo automático de cupos anuales (22 días hábiles o 30 días naturales), días de asuntos propios y días adicionales por antigüedad (trienios).
+- **Remanente del Año Anterior**: Desglose automático y en tiempo real de días remanentes del ejercicio anterior, con validación de límites y reseteo automático cuando no quedan días disponibles.
+- **Modo Ciclo por Defecto (`cycle`)**: Herramienta de clic rápido que alterna secuencialmente entre *Vacaciones*, *Vacaciones remanentes*, *Asuntos propios* y *Borrar* sin necesidad de cambiar manualmente de botón en cada pulsación.
+- **Colores Reales del Equipo**: El calendario anual aplica automáticamente la paleta real configurada en los `EventType` del equipo activo.
+
+### Contabilidad Unificada de Días Efectivos
+- **Exclusión de Fines de Semana y Festivos**: En modo de días hábiles (y siempre para Asuntos Propios), los eventos de vacaciones multidía excluyen automáticamente sábados, domingos y festivos oficiales; en modo de 30 días naturales contabilizan todos los días del rango.
+- **Coherencia Total entre Vistas**: Unificación del cálculo de días efectivos (`Event::getEffectiveDaysForUser()`) entre el Calendario Anual, la vista de Eventos, las Exportaciones y los KPIs del Dashboard, eliminando desfases en los contadores.
+
+---
+
 ## 🎨 Abril 2026 (v1.2.0) - Restauración de Interfaz y Mejora de UX
 
 ### Rediseño del Panel de Fichaje (Numpad)

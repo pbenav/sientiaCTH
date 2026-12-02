@@ -22,6 +22,7 @@ sientiaCTH is a comprehensive open-source solution for time tracking and busines
 - **Permission System**: 60+ granular permissions with 4 predefined roles
 - **Work Centers**: Management of multiple locations with geolocation
 - **Holiday Management**: Automatic calendar with official holidays API
+- **Annual Vacation Calendar (TREBEP)**: Full-year planner with working/calendar days modes, previous-year carryover tracking, quick-click Cycle Mode, and unified effective-day accounting excluding weekends and holidays
 
 ### 📊 Reports and Analytics
 - **Professional Reports**: Export to PDF (Browsershot), Excel, and CSV
