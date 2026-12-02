@@ -278,7 +278,7 @@
                                     </td>
 
                                     <td class="px-4 py-3 whitespace-nowrap text-center text-sm font-medium text-gray-900">
-                                        {{ $ev->getPeriod() }}
+                                        {{ $ev->getPeriodForUser($ev->user) }}
                                     </td>
 
                                     <td class="px-4 py-3 whitespace-nowrap text-center">
@@ -421,7 +421,7 @@
                                     <div class="flex items-center justify-between text-xs">
                                         <div>
                                             <span class="font-semibold text-gray-600">{{ __('Duration') }}:</span>
-                                            <span class="text-gray-900 font-medium">{{ $ev->getPeriod() }}</span>
+                                            <span class="text-gray-900 font-medium">{{ $ev->getPeriodForUser($ev->user) }}</span>
                                         </div>
                                         @if ($ev->eventType && $ev->eventType->is_authorizable)
                                             <div class="flex items-center">

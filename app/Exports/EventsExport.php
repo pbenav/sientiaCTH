@@ -68,21 +68,23 @@ class EventsExport implements FromCollection, WithHeadings, WithMapping, ShouldA
         // Format clipped dates for display
         $startFormatted = $clippedStart->format('d/m/Y H:i');
         $endFormatted = $clippedEnd->format('d/m/Y H:i');
-        
-        // Calculate duration for clipped event using the same logic as calculateAllDayEventDays
-        $startDay = $clippedStart->copy()->startOfDay();
-        $endDay = $clippedEnd->copy()->startOfDay();
-        
-        // If event ends at any time other than 00:00:00, include that full day
-        if ($clippedEnd->format('H:i:s') !== '00:00:00') {
-            $endDay->addDay();
+
+        if ($event->eventType && $event->eventType->is_all_day) {
+            $days = $event->getEffectiveDaysForUser($event->user, $clippedStart, $clippedEnd);
+            $duration = $days . ' ' . ($days == 1 ? __('day') : __('days'));
+        } else {
+            // Calculate duration for clipped event
+            $startDay = $clippedStart->copy()->startOfDay();
+            $endDay = $clippedEnd->copy()->startOfDay();
+
+            if ($clippedEnd->format('H:i:s') !== '00:00:00') {
+                $endDay->addDay();
+            }
+
+            $days = $startDay->diffInDays($endDay);
+            $days = $days < 1 ? 1 : $days;
+            $duration = $days . ' ' . ($days == 1 ? __('day') : __('days'));
         }
-        
-        $days = $startDay->diffInDays($endDay);
-        $days = $days < 1 ? 1 : $days;
-        
-        // Format duration
-        $duration = $days . ' ' . ($days == 1 ? __('day') : __('days'));
         
         return [
             $event->user->name . ' ' . $event->user->family_name1,

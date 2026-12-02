@@ -77,52 +77,15 @@ trait CalculatesDashboardData
             ->map(function ($events, $typeId) use ($teamTimezone, $user, $allHolidays, $currentYear) {
                 $eventType = $events->first()->eventType;
                 
-                // Calculate the sum of days for all events of this type
-                $totalDays = $events->sum(function ($event) use ($teamTimezone, $user, $allHolidays, $currentYear) {
-                    if (empty($event->start) || empty($event->end)) {
+                // Calculate the sum of days for all events of this type using the unified Event rules
+                $yearStart = Carbon::create($currentYear, 1, 1, 0, 0, 0, $teamTimezone)->startOfDay();
+                $yearEnd = Carbon::create($currentYear, 12, 31, 23, 59, 59, $teamTimezone)->endOfDay();
+
+                $totalDays = $events->sum(function ($event) use ($user, $yearStart, $yearEnd) {
+                    if (empty($event->start)) {
                         return 0;
                     }
-                    
-                    // Parse as UTC and convert to team timezone to avoid timezone shift issues
-                    $startLocal = $this->utcToTeamTimezone($event->start, $teamTimezone);
-                    $endLocal = $this->utcToTeamTimezone($event->end, $teamTimezone);
-                    
-                    // Get date strings in local timezone
-                    $startDate = $startLocal->toDateString();
-                    $endDate = $endLocal->toDateString();
-                    
-                    // For all-day events ending at 00:00:00, don't count the end day
-                    // This handles events stored as "2025-01-15 00:00:00 to 2025-01-16 00:00:00"
-                    if ($endLocal->format('H:i:s') === '00:00:00') {
-                        $endLocal = $endLocal->subSecond();
-                        $endDate = $endLocal->toDateString();
-                    }
-                    
-                    // If same day in local timezone, count as 1
-                    if ($startDate === $endDate) {
-                        return 1;
-                    }
-                    
-                    // Calculate days based on user preference
-                    if ($user->vacation_calculation_type === 'working') {
-                        // Count working days (excluding weekends and holidays)
-                        // Only count days within the current year
-                        return $this->calculateWorkingDaysInYear($startLocal, $endLocal, $allHolidays, $currentYear);
-                    }
-                    
-                    // Natural days: count the difference in days + 1
-                    // Only count days within the current year
-                    $yearStart = Carbon::create($currentYear, 1, 1, 0, 0, 0, $startLocal->timezone);
-                    $yearEnd = Carbon::create($currentYear, 12, 31, 23, 59, 59, $startLocal->timezone);
-                    
-                    $effectiveStart = $startLocal->copy()->max($yearStart);
-                    $effectiveEnd = $endLocal->copy()->min($yearEnd);
-                    
-                    if ($effectiveStart->gt($effectiveEnd)) {
-                        return 0; // Event is entirely outside the current year
-                    }
-                    
-                    return $effectiveStart->copy()->startOfDay()->diffInDays($effectiveEnd->copy()->startOfDay()) + 1;
+                    return $event->getEffectiveDaysForUser($user, $yearStart, $yearEnd);
                 });
                 
                 return [

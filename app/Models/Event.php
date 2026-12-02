@@ -169,8 +169,149 @@ class Event extends Model
     }
 
     /**
-     * Calculate the duration of the event.
-     * NOTA: Siempre devuelve días naturales (para listados).
+     * Caché por petición de festivos del equipo por año (incluye festivos de domingo trasladados a lunes).
+     *
+     * @var array<int, array<int, array<string, bool>>>
+     */
+    protected static array $teamYearHolidaysCache = [];
+
+    /**
+     * Devuelve el mapa de festivos (Y-m-d => true) de un equipo para un año,
+     * trasladando automáticamente los festivos en domingo al lunes siguiente.
+     */
+    public static function getTeamHolidaysMap(int $teamId, int $year): array
+    {
+        if (isset(self::$teamYearHolidaysCache[$teamId][$year])) {
+            return self::$teamYearHolidaysCache[$teamId][$year];
+        }
+
+        $holidays = [];
+        $rawHolidays = \App\Models\Holiday::where('team_id', $teamId)
+            ->whereYear('date', $year)
+            ->get();
+
+        foreach ($rawHolidays as $h) {
+            $c = Carbon::parse($h->date);
+            $holidays[$c->format('Y-m-d')] = true;
+
+            if ($c->dayOfWeekIso === 7) {
+                $nextMonday = $c->copy()->addDay();
+                if ((int) $nextMonday->year === $year) {
+                    $holidays[$nextMonday->format('Y-m-d')] = true;
+                }
+            }
+        }
+
+        return self::$teamYearHolidaysCache[$teamId][$year] = $holidays;
+    }
+
+    /**
+     * Determina si el tipo de evento corresponde a Asuntos Propios / Particulares
+     * (siempre se computan en días hábiles, nunca fines de semana ni festivos).
+     */
+    public function isPersonalLeaveEvent(): bool
+    {
+        if (!$this->relationLoaded('eventType')) {
+            $this->load('eventType');
+        }
+        $typeName = $this->eventType ? mb_strtolower((string) $this->eventType->name) : '';
+
+        return str_contains($typeName, 'asuntos')
+            || str_contains($typeName, 'propios')
+            || str_contains($typeName, 'particular')
+            || str_contains($typeName, 'libre disposic');
+    }
+
+    /**
+     * Calcula el número efectivo de días de un evento de día completo respetando:
+     * - Asuntos Propios: siempre días hábiles (excluye fines de semana y festivos, incluidos trasladados).
+     * - Vacaciones / autorizables: días hábiles salvo que el trabajador tenga modo 'natural' (30 días naturales).
+     * - Otros eventos de día completo: días calendario naturales.
+     *
+     * Opcionalmente acepta un rango de recorte ($clipStart, $clipEnd) para informes/exportaciones.
+     */
+    public function getEffectiveDaysForUser($user = null, ?Carbon $clipStart = null, ?Carbon $clipEnd = null): int
+    {
+        if (!$this->relationLoaded('eventType')) {
+            $this->load('eventType');
+        }
+        if (!$this->start) {
+            return 0;
+        }
+
+        $user = $user ?? ($this->relationLoaded('user') ? $this->user : $this->user()->first());
+        $timezone = $this->getEventTimezone($this);
+
+        $hasTime = (strpos((string) $this->start, '00:00:00') === false);
+        if ($hasTime) {
+            $startDay = $this->utcToTeamTimezone($this->start, $timezone)->startOfDay();
+            $endDay = $this->end
+                ? $this->utcToTeamTimezone($this->end, $timezone)->startOfDay()
+                : $startDay->copy();
+        } else {
+            $startDay = Carbon::parse($this->start)->startOfDay();
+            $endDay = $this->end
+                ? Carbon::parse($this->end)->startOfDay()
+                : $startDay->copy();
+        }
+
+        if ($clipStart) {
+            $clipStartDay = $clipStart->copy()->startOfDay();
+            if ($startDay->lt($clipStartDay)) {
+                $startDay = $clipStartDay;
+            }
+        }
+        if ($clipEnd) {
+            $clipEndDay = $clipEnd->copy()->startOfDay();
+            if ($endDay->gt($clipEndDay)) {
+                $endDay = $clipEndDay;
+            }
+        }
+
+        if ($startDay->gt($endDay)) {
+            return 0;
+        }
+
+        $isPersonal = $this->isPersonalLeaveEvent();
+        $isVacation = !$isPersonal && $this->eventType && (
+            str_contains(mb_strtolower((string) $this->eventType->name), 'vacacion')
+            || str_contains(mb_strtolower((string) $this->eventType->name), 'vacation')
+        );
+        $isNaturalUser = $user && ($user->vacation_calculation_type === 'natural');
+
+        // Contar solo días hábiles para Asuntos Propios (siempre) y para Vacaciones/autorizables en modo hábiles
+        $useWorkingDays = $isPersonal
+            || (($isVacation || ($this->eventType && $this->eventType->is_authorizable)) && !$isNaturalUser);
+
+        if (!$useWorkingDays) {
+            return (int) $startDay->diffInDays($endDay) + 1;
+        }
+
+        $teamId = $this->team_id ?: ($user?->current_team_id ?: null);
+        $holidaysByYear = [];
+        $workingDays = 0;
+
+        for ($cursor = $startDay->copy(); $cursor->lte($endDay); $cursor->addDay()) {
+            if ($cursor->isWeekend()) {
+                continue;
+            }
+            if ($teamId) {
+                $y = (int) $cursor->year;
+                if (!isset($holidaysByYear[$y])) {
+                    $holidaysByYear[$y] = self::getTeamHolidaysMap((int) $teamId, $y);
+                }
+                if (isset($holidaysByYear[$y][$cursor->format('Y-m-d')])) {
+                    continue;
+                }
+            }
+            $workingDays++;
+        }
+
+        return $workingDays;
+    }
+
+    /**
+     * Calculate the duration of the event (respecting user working/natural rules for all-day leave events).
      *
      * @return string
      */
@@ -180,11 +321,7 @@ class Event extends Model
             $this->load('eventType');
         }
         if ($this->eventType && $this->eventType->is_all_day) {
-            // IMPORTANTE: Convertir de UTC a zona horaria local antes de calcular
-            $timezone = $this->getEventTimezone($this);
-            $days = $this->calculateAllDayEventDays($this->start, $this->end, $timezone);
-            
-            return $days . ' ' . ($days == 1 ? __('day') : __('days'));
+            return $this->getPeriodForUser($this->user);
         }
 
         return $this->timeDiff($this->start, $this->end, true);
@@ -192,7 +329,8 @@ class Event extends Model
 
     /**
      * Calculate the duration of the event respecting user preferences.
-     * Para eventos autorizables, respeta vacation_calculation_type del usuario.
+     * - Asuntos Propios: siempre días hábiles (sin fines de semana ni festivos).
+     * - Vacaciones / autorizables: días hábiles salvo que el trabajador tenga modo 'natural' (30 días naturales).
      *
      * @param \App\Models\User|null $user Usuario para verificar preferencias
      * @return string
@@ -203,58 +341,7 @@ class Event extends Model
             $this->load('eventType');
         }
         if ($this->eventType && $this->eventType->is_all_day) {
-            $timezone = $this->getEventTimezone($this);
-            
-            // Si no hay usuario o no es evento autorizable, usar días naturales
-            if (!$user || !$this->eventType->is_authorizable) {
-                $days = $this->calculateAllDayEventDays($this->start, $this->end, $timezone);
-                return $days . ' ' . ($days == 1 ? __('day') : __('days'));
-            }
-            
-            // Verificar preferencia del usuario
-            if ($user->vacation_calculation_type === 'working') {
-                // Calcular días hábiles
-                $start = $this->utcToTeamTimezone($this->start, $timezone);
-                $end = $this->utcToTeamTimezone($this->end, $timezone);
-                
-                $startDay = $start->copy()->startOfDay();
-                $endDay = $end->copy()->startOfDay();
-                
-                if ($end->format('H:i:s') !== '00:00:00') {
-                    $endDay->addDay();
-                }
-                
-                // Obtener festivos del equipo
-                $team = $user->currentTeam;
-                $holidays = [];
-                if ($team) {
-                    $holidays = $team->holidays()
-                        ->whereBetween('date', [$startDay, $endDay])
-                        ->pluck('date')
-                        ->map(fn($date) => $date->format('Y-m-d'))
-                        ->toArray();
-                }
-                
-                // Contar días hábiles
-                $workingDays = 0;
-                $current = $startDay->copy();
-                while ($current->lt($endDay)) {
-                    $dayOfWeek = (int) $current->format('N');
-                    $dateString = $current->format('Y-m-d');
-                    
-                    if ($dayOfWeek < 6 && !in_array($dateString, $holidays)) {
-                        $workingDays++;
-                    }
-                    
-                    $current->addDay();
-                }
-                
-                $days = $workingDays < 1 ? 1 : $workingDays;
-                return $days . ' ' . ($days == 1 ? __('day') : __('days'));
-            }
-            
-            // Días naturales
-            $days = $this->calculateAllDayEventDays($this->start, $this->end, $timezone);
+            $days = $this->getEffectiveDaysForUser($user);
             return $days . ' ' . ($days == 1 ? __('day') : __('days'));
         }
 
