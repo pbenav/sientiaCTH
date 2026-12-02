@@ -250,6 +250,24 @@
                     <div class="text-base font-extrabold text-cyan-700">{{ $stats['vacation_previous_remaining'] }}</div>
                 </div>
             </div>
+            @php
+                $prevDatesFormatted = collect($prevYearVacationDates ?? [])->map(fn($d) => \Carbon\Carbon::parse($d)->format('d/m'))->implode(', ');
+            @endphp
+            <div class="no-print mt-2 text-[11px] text-cyan-700/80 flex items-center justify-between gap-2"
+                 title="{{ $prevDatesFormatted ? 'Días computados en ' . ($year - 1) . ': ' . $prevDatesFormatted : 'Sin días de vacaciones computados en ' . ($year - 1) }}">
+                <span class="truncate cursor-help">
+                    @if ($hasManualCarryoverOverride)
+                        Ajustado manualmente (auto: {{ $autoCalculatedCarryover }})
+                    @else
+                        Cálculo {{ $year - 1 }}: {{ $vacationQuotaCurrent }} − {{ $prevYearVacationUsed }} usados
+                    @endif
+                </span>
+                @if ($hasManualCarryoverOverride)
+                    <button type="button" wire:click="resetCarryoverOverride" class="underline font-semibold text-cyan-800 hover:text-cyan-950 shrink-0">
+                        Usar auto ({{ $autoCalculatedCarryover }})
+                    </button>
+                @endif
+            </div>
         </div>
 
         {{-- Card 3: Asuntos Propios (TREBEP) --}}

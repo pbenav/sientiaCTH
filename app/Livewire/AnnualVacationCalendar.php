@@ -28,6 +28,10 @@ class AnnualVacationCalendar extends Component
     public int $vacationQuotaCurrent = 22;
     public int $vacationQuotaPrevious = 0;
     public int $personalQuota = 6;
+    public bool $hasManualCarryoverOverride = false;
+    public int $autoCalculatedCarryover = 0;
+    public int $prevYearVacationUsed = 0;
+    public array $prevYearVacationDates = [];
 
     // Toast / feedback message
     public ?string $feedbackMessage = null;
@@ -148,13 +152,20 @@ class AnnualVacationCalendar extends Component
         $this->vacationQuotaCurrent = $user->getVacationDaysLimit();
 
         // Previous year carryover quota:
-        // Priority 1: user_meta 'vacation_carryover_{year}' if explicitly set/saved
-        // Priority 2: calculate actual remaining vacation days from the previous year
+        // Priority 1: user_meta 'vacation_carryover_{year}' if explicitly overridden
+        // Priority 2: exact remaining vacation days from the previous year using unified dayMap
+        $prevBreakdown = $this->calculatePreviousYearVacationBreakdown($user, $this->year - 1);
+        $this->autoCalculatedCarryover = $prevBreakdown['remaining'];
+        $this->prevYearVacationUsed = $prevBreakdown['used'];
+        $this->prevYearVacationDates = $prevBreakdown['dates'];
+
         $carryoverMeta = $user->meta->where('meta_key', 'vacation_carryover_' . $this->year)->first();
         if ($carryoverMeta !== null) {
+            $this->hasManualCarryoverOverride = true;
             $this->vacationQuotaPrevious = (int) $carryoverMeta->meta_value;
         } else {
-            $this->vacationQuotaPrevious = $this->calculatePreviousYearUnusedVacations($user, $this->year - 1);
+            $this->hasManualCarryoverOverride = false;
+            $this->vacationQuotaPrevious = $this->autoCalculatedCarryover;
         }
 
         // Personal days quota from TREBEP calculation engine & balance ledger
@@ -165,89 +176,84 @@ class AnnualVacationCalendar extends Component
     }
 
     /**
-     * Calculates the unused vacation days from the previous year
+     * Elimina un ajuste manual de remanente guardado en user_meta para volver al cálculo automático.
      */
-    public function calculatePreviousYearUnusedVacations(User $user, int $prevYear): int
+    public function resetCarryoverOverride()
+    {
+        $currentUser = Auth::user();
+        $user = $this->getTargetUser();
+        $team = $this->getActiveTeam($user);
+        if (!$user || !$team) return;
+
+        $canEdit = $currentUser->id === $user->id
+            || $currentUser->is_admin
+            || $currentUser->isTeamAdmin($team)
+            || $currentUser->ownsTeam($team);
+
+        if (!$canEdit) {
+            $this->setFeedback('No tienes permisos para restablecer el remanente.', 'error');
+            return;
+        }
+
+        $user->meta()->where('meta_key', 'vacation_carryover_' . $this->year)->delete();
+        $this->loadUserQuotas();
+        $this->setFeedback("Remanente de {$this->year} restaurado al cálculo automático ({$this->vacationQuotaPrevious} días).", 'success');
+    }
+
+    /**
+     * Calcula el desglose exacto de vacaciones consumidas y remanentes del año anterior
+     * reutilizando exactamente la misma lógica de buildDayMapForYear() que pinta el calendario.
+     */
+    public function calculatePreviousYearVacationBreakdown(User $user, int $prevYear): array
     {
         $quota = $user->getVacationDaysLimit();
         $team = $this->getActiveTeam($user);
 
         if (!$team) {
-            return 0;
+            return ['quota' => $quota, 'used' => 0, 'remaining' => 0, 'dates' => []];
         }
 
         $holidays = $this->getHolidaysForYear($prevYear);
-        $tz = $team->timezone ?? config('app.timezone');
         $isNatural = ($user->vacation_calculation_type === 'natural');
-        $vacationType = $this->getVacationEventType($team);
-
-        $events = Event::with('eventType')
-            ->where('user_id', $user->id)
-            ->where('team_id', $team->id)
-            ->where(function ($q) use ($prevYear) {
-                $q->whereYear('start', $prevYear)
-                  ->orWhereYear('end', $prevYear);
-            })
-            ->where(function ($q) use ($vacationType) {
-                if ($vacationType) {
-                    $q->where('event_type_id', $vacationType->id)
-                      ->orWhereHas('eventType', function ($sub) {
-                          $sub->where('name', 'like', '%Vacacion%')
-                              ->orWhere('name', 'like', '%Vacation%');
-                      });
-                } else {
-                    $q->whereHas('eventType', function ($sub) {
-                        $sub->where('name', 'like', '%Vacacion%')
-                            ->orWhere('name', 'like', '%Vacation%');
-                    });
-                }
-            })
-            ->get();
+        $prevDayMap = $this->buildDayMapForYear($user, $team, $prevYear);
 
         $countedDates = [];
-
-        foreach ($events as $event) {
-            // Only count current-year vacations for that previous year (not carryovers from 2 years ago)
-            $isCarryover = str_contains($event->observations ?? '', 'carryover:1') 
-                || str_contains($event->description ?? '', (string)($prevYear - 1))
-                || str_contains($event->observations ?? '', (string)($prevYear - 1));
-            if ($isCarryover) continue;
-
-            $hasTime = (strpos($event->start, '00:00:00') === false);
-            if ($hasTime) {
-                $start = Carbon::parse($event->start, 'UTC')->setTimezone($tz);
-                $end = Carbon::parse($event->end, 'UTC')->setTimezone($tz);
-            } else {
-                $start = Carbon::parse($event->start);
-                $end = Carbon::parse($event->end);
-            }
-
-            $period = CarbonPeriod::create(
-                $start->format('Y-m-d'),
-                $end->format('Y-m-d')
-            );
-
-            foreach ($period as $dt) {
-                if ((int)$dt->year !== $prevYear) continue;
-                $dateKey = $dt->format('Y-m-d');
+        foreach ($prevDayMap as $dateKey => $data) {
+            if ($data['type'] === 'vacation_current') {
                 $countedDates[$dateKey] = true;
             }
         }
 
+        $effectiveDates = [];
         if ($isNatural) {
             $countedDates = $this->expandNaturalVacationDays($countedDates, $prevYear);
-            $usedDays = count($countedDates);
+            $effectiveDates = array_keys($countedDates);
         } else {
-            $usedDays = 0;
             foreach (array_keys($countedDates) as $dateKey) {
                 $dt = Carbon::parse($dateKey);
                 if ($dt->isWeekend()) continue;
                 if (isset($holidays[$dateKey])) continue;
-                $usedDays++;
+                $effectiveDates[] = $dateKey;
             }
         }
 
-        return max(0, $quota - $usedDays);
+        sort($effectiveDates);
+        $usedDays = count($effectiveDates);
+
+        return [
+            'quota' => $quota,
+            'used' => $usedDays,
+            'remaining' => max(0, $quota - $usedDays),
+            'dates' => $effectiveDates,
+        ];
+    }
+
+    /**
+     * Calculates the unused vacation days from the previous year
+     */
+    public function calculatePreviousYearUnusedVacations(User $user, int $prevYear): int
+    {
+        return $this->calculatePreviousYearVacationBreakdown($user, $prevYear)['remaining'];
     }
 
     public function updatedYear()
@@ -289,10 +295,16 @@ class AnnualVacationCalendar extends Component
         $user->vacation_working_days = $currentVacation;
         $user->save();
 
-        $user->meta()->updateOrCreate(
-            ['meta_key' => 'vacation_carryover_' . $this->year],
-            ['meta_value' => (string) $previousVacation]
-        );
+        $autoCarryover = $this->calculatePreviousYearUnusedVacations($user, $this->year - 1);
+        if ($previousVacation === $autoCarryover) {
+            // Mantener dinámico si coincide con el cálculo automático
+            $user->meta()->where('meta_key', 'vacation_carryover_' . $this->year)->delete();
+        } else {
+            $user->meta()->updateOrCreate(
+                ['meta_key' => 'vacation_carryover_' . $this->year],
+                ['meta_value' => (string) $previousVacation]
+            );
+        }
 
         $user->meta()->updateOrCreate(
             ['meta_key' => 'personal_days_quota_' . $this->year],
@@ -449,7 +461,7 @@ class AnnualVacationCalendar extends Component
         }
 
         // Validación estricta de cupos antes de añadir un nuevo día:
-        $stats = $this->stats;
+        $stats = $this->computeStats();
         if ($this->currentTool === 'toggle_vacation_current') {
             if ($stats['vacation_current_remaining'] <= 0) {
                 $this->setFeedback("Has alcanzado el límite máximo de vacaciones para este año ({$this->vacationQuotaCurrent} días). No puedes planificar más.", 'error');
@@ -512,7 +524,7 @@ class AnnualVacationCalendar extends Component
             }
         }
 
-        $stats = $this->stats;
+        $stats = $this->computeStats();
         $sequence = ['none', 'vacation_current', 'vacation_previous', 'personal'];
         $currentIdx = array_search($currentState, $sequence, true);
         if ($currentIdx === false) {
@@ -789,7 +801,7 @@ class AnnualVacationCalendar extends Component
         $carryover = $toolType === 'toggle_vacation_previous';
         $desc = $toolType === 'toggle_personal' ? ($personalType?->name ?? 'Asuntos Propios') : ($carryover ? ($vacationType?->name ?? 'Vacaciones') . ' (' . ($this->year - 1) . ')' : ($vacationType?->name ?? 'Vacaciones') . ' (' . $this->year . ')');
 
-        $stats = $this->stats;
+        $stats = $this->computeStats();
         $availableDays = $toolType === 'toggle_personal' 
             ? $stats['personal_remaining'] 
             : ($carryover ? $stats['vacation_previous_remaining'] : $stats['vacation_current_remaining']);
@@ -930,8 +942,17 @@ class AnnualVacationCalendar extends Component
         $team = $this->getActiveTeam($targetUser);
         if (!$targetUser || !$team) return [];
 
+        return $this->buildDayMapForYear($targetUser, $team, $this->year);
+    }
+
+    /**
+     * Construye el mapa de días asignados (Y-m-d => metadata) para un usuario, equipo y año concretos.
+     * Usado tanto por el renderizado del calendario como por el cálculo de remanentes entre años.
+     */
+    private function buildDayMapForYear(User $targetUser, \App\Models\Team $team, int $targetYear): array
+    {
         $tz = $team->timezone ?? config('app.timezone');
-        $holidays = $this->getHolidaysForYear();
+        $holidays = $this->getHolidaysForYear($targetYear);
         $vacationType = $this->getVacationEventType($team);
         $personalType = $this->getPersonalEventType($team);
         $knownTypeIds = array_values(array_filter([$vacationType?->id, $personalType?->id]));
@@ -939,9 +960,9 @@ class AnnualVacationCalendar extends Component
         $events = Event::with('eventType')
             ->where('user_id', $targetUser->id)
             ->where('team_id', $team->id)
-            ->where(function ($q) {
-                $q->whereYear('start', $this->year)
-                  ->orWhereYear('end', $this->year);
+            ->where(function ($q) use ($targetYear) {
+                $q->whereYear('start', $targetYear)
+                  ->orWhereYear('end', $targetYear);
             })
             ->where(function ($q) use ($knownTypeIds) {
                 if (!empty($knownTypeIds)) {
@@ -982,8 +1003,8 @@ class AnnualVacationCalendar extends Component
                 || str_contains($typeName, 'vacation')
             );
             $isCarryover = str_contains($event->observations ?? '', 'carryover:1') 
-                || str_contains($event->description ?? '', (string)($this->year - 1))
-                || str_contains($event->observations ?? '', (string)($this->year - 1));
+                || str_contains($event->description ?? '', (string)($targetYear - 1))
+                || str_contains($event->observations ?? '', (string)($targetYear - 1));
 
             $hasTime = (strpos((string) $event->start, '00:00:00') === false);
             if ($hasTime) {
@@ -1004,7 +1025,7 @@ class AnnualVacationCalendar extends Component
             );
 
             foreach ($period as $dt) {
-                if ((int)$dt->year !== $this->year) continue;
+                if ((int)$dt->year !== $targetYear) continue;
 
                 $key = $dt->format('Y-m-d');
 
@@ -1075,7 +1096,7 @@ class AnnualVacationCalendar extends Component
         return $expanded;
     }
 
-    public function getStatsProperty(): array
+    public function computeStats(): array
     {
         $dayMap = $this->getDayMap();
         $holidays = $this->getHolidaysForYear();
@@ -1257,7 +1278,7 @@ class AnnualVacationCalendar extends Component
      * Smart vacation optimization assistant
      * Detects long weekends, bridge opportunities (puentes), and low-cost consecutive breaks
      */
-    public function getOptimizationSuggestionsProperty(): array
+    public function getOptimizationSuggestions(): array
     {
         $holidays = $this->getHolidaysForYear();
         $suggestions = [];
@@ -1354,8 +1375,8 @@ class AnnualVacationCalendar extends Component
             'teamWorkers' => $teamWorkers,
             'holidays' => $this->getHolidaysForYear(),
             'dayMap' => $this->getDayMap(),
-            'stats' => $this->stats,
-            'suggestions' => $this->optimizationSuggestions,
+            'stats' => $this->computeStats(),
+            'suggestions' => $this->getOptimizationSuggestions(),
             'targetUser' => $targetUser,
             'personalBalance' => $personalBalance,
             'teamColors' => $this->resolveTeamColors($activeTeam),
