@@ -118,6 +118,14 @@
                     $persLabel = $teamColors['personal']['label'] ?? 'Asuntos Propios';
                 @endphp
                 <div class="flex flex-wrap items-center gap-2">
+                    {{-- Tool 0: Modo Ciclo (rota automáticamente entre los estados disponibles en cada clic) --}}
+                    <button type="button" wire:click="setTool('cycle')"
+                            title="Cada clic sobre un día rota al siguiente estado disponible (Vacaciones → Remanente en enero → Asuntos Propios → Vacío)"
+                            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border flex items-center space-x-1.5 {{ $currentTool === 'cycle' ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-300 ring-offset-1 shadow' : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100' }}">
+                        <svg class="w-3.5 h-3.5 {{ $currentTool === 'cycle' ? 'text-white' : 'text-indigo-600' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        <span>Modo Ciclo</span>
+                    </button>
+
                     {{-- Tool 1: Vacaciones año en curso (color del equipo) --}}
                     <button type="button" wire:click="setTool('toggle_vacation_current')"
                             style="{{ $currentTool === 'toggle_vacation_current' ? "background-color: {$vacColor}; color: {$vacText}; border-color: {$vacColor};" : "border-color: {$vacColor}; color: #1f2937;" }}"
@@ -371,7 +379,7 @@
 
                                 <div wire:key="day-{{ $dateStr }}-{{ $assignment ? $assignment['type'] : 'none' }}"
                                      wire:click="handleDayClick('{{ $dateStr }}')"
-                                     title="{{ $holiday ? 'Festivo: ' . $holiday['name'] : ($assignment ? $assignment['description'] : ($isWeekend ? 'Fin de semana' : 'Día laborable - Haz clic para asignar ' . $currentTool)) }}"
+                                     title="{{ $holiday ? 'Festivo: ' . $holiday['name'] : ($assignment ? $assignment['description'] : ($isWeekend ? 'Fin de semana' : ($currentTool === 'cycle' ? 'Día laborable - Haz clic para rotar estado (Modo Ciclo)' : 'Día laborable - Haz clic para asignar'))) }}"
                                      style="{{ $dayStyle }}"
                                      class="{{ $dayClass }}">
                                     <span>{{ $day }}</span>

@@ -21,8 +21,8 @@ class AnnualVacationCalendar extends Component
     public string $viewMode = 'calendar'; // 'calendar' or 'optimizer'
 
     // Interactive action selection for clicking a day
-    // Options: 'toggle_vacation_current', 'toggle_vacation_previous', 'toggle_personal', 'clear'
-    public string $currentTool = 'toggle_vacation_current';
+    // Options: 'cycle', 'toggle_vacation_current', 'toggle_vacation_previous', 'toggle_personal', 'clear'
+    public string $currentTool = 'cycle';
 
     // Annual quotas
     public int $vacationQuotaCurrent = 22;
@@ -412,6 +412,11 @@ class AnnualVacationCalendar extends Component
             return;
         }
 
+        if ($this->currentTool === 'cycle') {
+            $this->handleCycleDayClick($targetUser, $team, $date, $existingEvents, $vacationType, $personalType);
+            return;
+        }
+
         if ($this->currentTool === 'toggle_personal') {
             $typeToSet = $personalType;
             $carryover = false;
@@ -470,6 +475,108 @@ class AnnualVacationCalendar extends Component
         // Add day with adjacent merging
         $this->addDayWithAdjacentMerge($targetUser, $team, $typeToSet, $date, $carryover, $desc);
 
+        $this->setFeedback("{$desc} asignado el {$date->format('d/m/Y')}.", 'success');
+    }
+
+    /**
+     * Rota automáticamente al siguiente estado válido del día:
+     * Sin asignar -> Vacaciones (año actual) -> Remanente (solo enero con cupo) -> Asuntos Propios -> Sin asignar.
+     * Salta automáticamente cualquier estado cuyo cupo esté agotado o no aplique a ese mes.
+     */
+    private function handleCycleDayClick(
+        User $targetUser,
+        \App\Models\Team $team,
+        Carbon $date,
+        $existingEvents,
+        ?EventType $vacationType,
+        ?EventType $personalType
+    ): void {
+        // Determinar estado actual del día
+        $currentState = 'none';
+        if ($existingEvents->isNotEmpty()) {
+            $ev = $existingEvents->first();
+            $typeName = $ev->eventType ? mb_strtolower($ev->eventType->name) : '';
+            $isPersonal = ($personalType && (int) $ev->event_type_id === (int) $personalType->id)
+                || str_contains($typeName, 'asuntos')
+                || str_contains($typeName, 'propios')
+                || str_contains($typeName, 'particular')
+                || str_contains($typeName, 'libre disposic');
+
+            if ($isPersonal) {
+                $currentState = 'personal';
+            } else {
+                $evCarryover = str_contains($ev->observations ?? '', 'carryover:1')
+                    || str_contains($ev->description ?? '', (string) ($this->year - 1))
+                    || str_contains($ev->observations ?? '', (string) ($this->year - 1));
+                $currentState = $evCarryover ? 'vacation_previous' : 'vacation_current';
+            }
+        }
+
+        $stats = $this->stats;
+        $sequence = ['none', 'vacation_current', 'vacation_previous', 'personal'];
+        $currentIdx = array_search($currentState, $sequence, true);
+        if ($currentIdx === false) {
+            $currentIdx = 0;
+        }
+
+        $nextState = 'none';
+        $count = count($sequence);
+        for ($step = 1; $step <= $count; $step++) {
+            $candidate = $sequence[($currentIdx + $step) % $count];
+
+            if ($candidate === 'none') {
+                $nextState = 'none';
+                break;
+            }
+
+            if ($candidate === 'vacation_current') {
+                if ($vacationType && $stats['vacation_current_remaining'] > 0) {
+                    $nextState = 'vacation_current';
+                    break;
+                }
+            } elseif ($candidate === 'vacation_previous') {
+                if ($vacationType && (int) $date->month === 1 && $this->vacationQuotaPrevious > 0 && $stats['vacation_previous_remaining'] > 0) {
+                    $nextState = 'vacation_previous';
+                    break;
+                }
+            } elseif ($candidate === 'personal') {
+                if ($personalType && $stats['personal_remaining'] > 0) {
+                    $nextState = 'personal';
+                    break;
+                }
+            }
+        }
+
+        if ($currentState === 'none' && $nextState === 'none') {
+            $this->setFeedback("No quedan días disponibles en ninguno de tus cupos para asignar el {$date->format('d/m/Y')}.", 'error');
+            return;
+        }
+
+        // Eliminar asignación previa de ese día antes de aplicar la siguiente
+        foreach ($existingEvents as $ev) {
+            $this->removeDayFromEvent($ev, $date);
+        }
+
+        if ($nextState === 'none') {
+            $this->setFeedback("Día {$date->format('d/m/Y')} limpiado.", 'info');
+            return;
+        }
+
+        if ($nextState === 'personal') {
+            $typeToSet = $personalType;
+            $carryover = false;
+            $desc = $personalType?->name ?? 'Asuntos Propios';
+        } elseif ($nextState === 'vacation_previous') {
+            $typeToSet = $vacationType;
+            $carryover = true;
+            $desc = ($vacationType?->name ?? 'Vacaciones') . ' (' . ($this->year - 1) . ')';
+        } else {
+            $typeToSet = $vacationType;
+            $carryover = false;
+            $desc = ($vacationType?->name ?? 'Vacaciones') . ' (' . $this->year . ')';
+        }
+
+        $this->addDayWithAdjacentMerge($targetUser, $team, $typeToSet, $date, $carryover, $desc);
         $this->setFeedback("{$desc} asignado el {$date->format('d/m/Y')}.", 'success');
     }
 
