@@ -614,19 +614,34 @@ class AnnualVacationCalendar extends Component
 
     /**
      * Remove a single day from an event (splits or shrinks if multi-day, deletes if single day).
-     * Para eventos de Asuntos Propios recorta además fines de semana/festivos en los extremos
-     * para no dejar registros fantasma sin días hábiles.
+     * Para eventos de Asuntos Propios o de Vacaciones en modo días hábiles recorta además
+     * fines de semana/festivos en los extremos para no dejar registros fantasma sin días hábiles.
      */
     private function removeDayFromEvent(Event $event, Carbon $date): void
     {
-        $evStart = Carbon::parse($event->start, 'UTC')->startOfDay();
-        $evEnd = Carbon::parse($event->end, 'UTC')->startOfDay();
+        $targetUser = $this->getTargetUser();
+        $team = $this->getActiveTeam($targetUser);
+        $tz = $team->timezone ?? config('app.timezone');
+
+        $hasTime = (strpos((string) $event->start, '00:00:00') === false);
+        if ($hasTime) {
+            $evStart = Carbon::parse($event->start, 'UTC')->setTimezone($tz)->startOfDay();
+            $evEnd = $event->end ? Carbon::parse($event->end, 'UTC')->setTimezone($tz)->startOfDay() : $evStart->copy();
+        } else {
+            $evStart = Carbon::parse($event->start)->startOfDay();
+            $evEnd = $event->end ? Carbon::parse($event->end)->startOfDay() : $evStart->copy();
+        }
         $targetDate = $date->copy()->startOfDay();
 
         $event->loadMissing('eventType');
-        $typeName = $event->eventType ? strtolower($event->eventType->name) : '';
-        $isPersonal = str_contains($typeName, 'asuntos') || str_contains($typeName, 'propios');
-        $holidays = $isPersonal ? $this->getHolidaysForYear((int) $targetDate->year) : [];
+        $typeName = $event->eventType ? mb_strtolower($event->eventType->name) : '';
+        $isPersonal = str_contains($typeName, 'asuntos')
+            || str_contains($typeName, 'propios')
+            || str_contains($typeName, 'particular')
+            || str_contains($typeName, 'libre disposic');
+        $isNatural = ($targetUser && $targetUser->vacation_calculation_type === 'natural');
+        $shouldTrimNonWorking = $isPersonal || !$isNatural;
+        $holidays = $shouldTrimNonWorking ? $this->getHolidaysForYear((int) $targetDate->year) : [];
 
         if ($evStart->gt($evEnd) || $evStart->eq($evEnd) || ($evStart->eq($targetDate) && $evEnd->eq($targetDate))) {
             $event->delete();
@@ -637,7 +652,7 @@ class AnnualVacationCalendar extends Component
             // Target is first day: shrink start
             $newStart = $evStart->copy()->addDay();
             $newEnd = $evEnd->copy();
-            if ($isPersonal) {
+            if ($shouldTrimNonWorking) {
                 $trimmed = $this->trimNonWorkingEdges($newStart, $newEnd, $holidays);
                 if (!$trimmed) {
                     $event->delete();
@@ -652,7 +667,7 @@ class AnnualVacationCalendar extends Component
             // Target is last day: shrink end
             $newStart = $evStart->copy();
             $newEnd = $evEnd->copy()->subDay();
-            if ($isPersonal) {
+            if ($shouldTrimNonWorking) {
                 $trimmed = $this->trimNonWorkingEdges($newStart, $newEnd, $holidays);
                 if (!$trimmed) {
                     $event->delete();
@@ -670,8 +685,8 @@ class AnnualVacationCalendar extends Component
             $rightStart = $targetDate->copy()->addDay();
             $rightEnd = $evEnd->copy();
 
-            $leftChunk = $isPersonal ? $this->trimNonWorkingEdges($leftStart, $leftEnd, $holidays) : [$leftStart, $leftEnd];
-            $rightChunk = $isPersonal ? $this->trimNonWorkingEdges($rightStart, $rightEnd, $holidays) : [$rightStart, $rightEnd];
+            $leftChunk = $shouldTrimNonWorking ? $this->trimNonWorkingEdges($leftStart, $leftEnd, $holidays) : [$leftStart, $leftEnd];
+            $rightChunk = $shouldTrimNonWorking ? $this->trimNonWorkingEdges($rightStart, $rightEnd, $holidays) : [$rightStart, $rightEnd];
 
             if ($leftChunk && $rightChunk) {
                 $event->start = $leftChunk[0]->format('Y-m-d 00:00:00');
@@ -953,6 +968,7 @@ class AnnualVacationCalendar extends Component
     {
         $tz = $team->timezone ?? config('app.timezone');
         $holidays = $this->getHolidaysForYear($targetYear);
+        $isNatural = ($targetUser->vacation_calculation_type === 'natural');
         $vacationType = $this->getVacationEventType($team);
         $personalType = $this->getPersonalEventType($team);
         $knownTypeIds = array_values(array_filter([$vacationType?->id, $personalType?->id]));
@@ -1029,9 +1045,10 @@ class AnnualVacationCalendar extends Component
 
                 $key = $dt->format('Y-m-d');
 
-                // Los días de asuntos propios no se pueden disfrutar en fines de semana ni festivos:
-                // si un registro abarca varios días, se omiten fines de semana y festivos intermedios.
-                if ($isPersonal && ($dt->isWeekend() || isset($holidays[$key]))) {
+                // Asuntos propios siempre son días hábiles; las vacaciones también salvo que el trabajador
+                // tenga configurado el modo de 30 días naturales.
+                $excludeNonWorking = $isPersonal || ($isVacation && !$isNatural);
+                if ($excludeNonWorking && ($dt->isWeekend() || isset($holidays[$key]))) {
                     continue;
                 }
 
