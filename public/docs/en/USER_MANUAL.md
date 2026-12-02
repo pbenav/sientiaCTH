@@ -137,11 +137,12 @@ sientiaCTH allows you to pause your workday easily.
 ![Pause System](images/sistema-pausas.png)
 *Caption: Pause and Resume buttons in the SmartClockIn interface.*
 
-#### E. Clock-in Pad (Numpad)
-The **Numpad** is the classic interface designed for ultra-fast clock-ins. In version 1.2.0, this component has been optimized:
+#### E. Clock-in Pad (Numpad) & Kiosk Mode
+The **Numpad** is the classic interface designed for ultra-fast clock-ins:
 - **Compact Design**: Takes up less vertical space, ideal for fixed tablets or mobile devices.
-- **Bilingual**: Controls adapt to your preferred language automatically.
-- **High Fidelity**: Recovers the contrast and readability of the most stable original versions.
+- **Kiosk Mode**: Lets you deploy a shared terminal at a work center so any employee can clock in swiftly and securely with their user code.
+- **Grace Close**: Supports single-shift schedules and flexible or unlimited grace closing based on team preferences.
+- **Bilingual & High Fidelity**: Controls adapt automatically to your preferred language with crisp contrast and readability.
 
 ---
 
@@ -235,8 +236,10 @@ From your profile, you can:
 
 If you have the **Administrator** or **Supervisor** role, you will have access to additional functions:
 - View real-time status of team members.
-- Approve exceptional clock-ins.
-- Manage work centers and NFC tags for mobile clock-in.
+- Create, edit, and manage users in your team (schedules, seniority, work center, and failed-login lockout reset).
+- Configure team preferences, including **single-shift schedules**, **grace close margins**, and the **Personal Days switch** (`allow_personal_days`).
+- Approve exceptional clock-ins and manage work centers and NFC tags for mobile clock-in.
+- Maintain dynamic legal pages and review synchronization with **SientiaMTX** (when enabled).
 
 ---
 
@@ -255,8 +258,8 @@ Make sure you are within the allowed time range or request an exceptional clock-
 If you experience issues with the **Dashboard** or the **SmartClockIn** system, try reloading the page (F5) or clearing your browser cache. For persistent issues, contact technical support providing your user ID.
 
 ---
-*Manual updated: April 2026*
-*Version: 1.2.0*
+*Manual updated: December 2026*
+*Version: 1.3.0*
 ---
 
 ## 💖 Support the Project

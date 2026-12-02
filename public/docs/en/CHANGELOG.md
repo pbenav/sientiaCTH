@@ -23,6 +23,25 @@ This document collects the most important milestones in the evolution of **sient
 
 ---
 
+## 🏗️ May – November 2026 (v1.2.5) - Livewire 3, Kiosk Mode, ENS Security & SientiaMTX Integration
+
+### Architecture Modernization & Performance
+- **Livewire 3 & Jetstream 4 Upgrade**: Full frontend stack upgrade relocating components to `app/Livewire` with PHP 8.2–8.4 support.
+- **N+1 Prevention (`preventLazyLoading`)**: Strict lazy-loading detection and query optimization across listings, reports, and event views.
+
+### Clock-in, Schedules & Team Administration
+- **Kiosk Mode (Numpad)**: Shared touch clock-in terminal per work center with user-code validation and secure session elevation.
+- **Single-Shift & Unlimited Grace Close**: New schedule rules for continuous shifts, flexible grace closing, and automatic max-duration adjustment (`EventAdjustmentService`).
+- **Delegated Team User Management**: Team administrators can create, edit, and manage users within their team (including resetting failed-login lockouts).
+- **Dynamic Legal Pages**: Editable privacy policy, legal notice, and terms managed directly within the application.
+
+### Integration, Security & Compliance (ENS / GDPR)
+- **S2S Synchronization with SientiaMTX**: New `php artisan mtx:sync-history` command and secure server-to-server channel (Sanctum) to synchronize attendance and absence history.
+- **ENS Security Headers & SBOM**: Dedicated middleware enforcing Spanish ENS HTTP security headers alongside SPDX / CycloneDX SBOM generation.
+- **Automated GDPR Cleanup**: Schedulable `php artisan events:cleanup` command to purge expired event logs according to retention policies.
+
+---
+
 ## 🎨 April 2026 (v1.2.0) - Interface Restoration and UX Improvement
 
 ### Clock-in Pad (Numpad) Redesign

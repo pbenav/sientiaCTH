@@ -136,11 +136,12 @@ sientiaCTH permite pausar tu jornada laboral de forma sencilla.
 ![Sistema de Pausas](images/sistema-pausas.png)
 *Caption: Botones de Pausa y Reanudación en la interfaz de SmartClockIn.*
 
-#### E. Panel de Fichaje (Clock-in Pad / Numpad)
-El **Numpad** es la interfaz clásica diseñada para un fichaje ultrarrápido. En la versión 1.2.0, este componente ha sido optimizado:
+#### E. Panel de Fichaje (Clock-in Pad / Numpad) y Modo Kiosco
+El **Numpad** es la interfaz clásica diseñada para un fichaje ultrarrápido:
 - **Diseño Compacto**: Ocupa menos espacio vertical, ideal para tablets fijas o móviles.
-- **Bilingüe**: Los controles se adaptan a tu idioma preferido.
-- **Alta Fidelidad**: Recupera el contraste y legibilidad de las versiones originales más estables.
+- **Modo Kiosco**: Permite utilizar un dispositivo compartido en un centro de trabajo para que cualquier empleado fiche con su código de usuario de forma segura y ágil.
+- **Cierre de Gracia**: Soporta jornadas de turno único y cierre automático o de gracia flexible según las preferencias del equipo.
+- **Bilingüe y Alta Fidelidad**: Los controles se adaptan a tu idioma preferido con alto contraste y legibilidad.
 
 ---
 
@@ -234,8 +235,10 @@ Desde tu perfil puedes:
 
 Si tienes el rol de **Administrador** o **Supervisor**, tendrás acceso a funciones adicionales:
 - Ver el estado en tiempo real de los miembros del equipo.
-- Aprobar fichajes excepcionales.
-- Gestionar los centros de trabajo y etiquetas NFC para el fichaje móvil.
+- Crear, editar y gestionar usuarios de tu equipo (horarios, antigüedad, centro de trabajo y desbloqueo de intentos fallidos).
+- Configurar preferencias del equipo, incluyendo **horarios de turno único**, **márgenes de gracia** y el **interruptor de gestión de Asuntos Propios** (`allow_personal_days`).
+- Aprobar fichajes excepcionales y gestionar los centros de trabajo y etiquetas NFC para el fichaje móvil.
+- Configurar páginas legales dinámicas y consultar la sincronización con **SientiaMTX** (cuando está habilitada).
 
 ---
 
@@ -254,8 +257,8 @@ Asegúrate de estar dentro del rango horario permitido o solicita un enlace de f
 Si experimentas problemas con el **Dashboard** o el sistema **SmartClockIn**, intenta recargar la página (F5) o limpiar la caché de tu navegador. Para problemas persistentes, contacta con el soporte técnico proporcionando tu ID de usuario.
 
 ---
-*Manual actualizado: Abril 2026*
-*Versión: 1.2.0*
+*Manual actualizado: Diciembre 2026*
+*Versión: 1.3.0*
 ---
 
 ## 💖 Apoya el Proyecto

@@ -1,9 +1,10 @@
 # sientiaCTH - Control de Tiempo y Horarios
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/pbenav/sientiaCTH/releases)
+[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](https://github.com/pbenav/sientiaCTH/releases)
 [![Laravel](https://img.shields.io/badge/Laravel-10.x-red.svg)](https://laravel.com)
+[![Livewire](https://img.shields.io/badge/Livewire-3.x-fb70a9.svg)](https://livewire.laravel.com)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
-[![PHP](https://img.shields.io/badge/PHP-8.1%2B-purple.svg)](https://php.net)
+[![PHP](https://img.shields.io/badge/PHP-8.2%2B-purple.svg)](https://php.net)
 
 [🇬🇧 English Version](README.en.md)
 
@@ -13,16 +14,18 @@ sientiaCTH es una solución integral de código abierto para la gestión del con
 
 ### 🎯 Gestión de Tiempo
 - **SmartClockIn**: Sistema inteligente que detecta automáticamente la siguiente acción (entrada, pausa, salida)
-- **Horarios Flexibles**: Soporte para turnos, períodos de gracia y validación de tramos
+- **Horarios Flexibles**: Soporte para turnos, jornada única, períodos de gracia configurables (incluso cierre de gracia ilimitado) y validación de tramos
+- **Modo Kiosco (Numpad)**: Terminal de fichaje táctil ultrarrápido con código de usuario para dispositivos compartidos
 - **Fichaje Excepcional**: Tokens seguros para fichajes fuera del horario habitual
 - **Sistema de Pausas**: Gestión completa de descansos dentro de la jornada laboral
 
 ### 👥 Gestión Empresarial
-- **Multi-equipo**: Arquitectura multi-tenant para gestionar múltiples departamentos o empresas
-- **Sistema de Permisos**: 60+ permisos granulares con 4 roles predefinidos
-- **Centros de Trabajo**: Gestión de múltiples ubicaciones con geolocalización
+- **Multi-equipo**: Arquitectura multi-tenant (Jetstream 4 + Livewire 3) para gestionar múltiples departamentos o empresas
+- **Sistema de Permisos**: 60+ permisos granulares con 4 roles predefinidos y gestión delegada de usuarios por administradores de equipo
+- **Centros de Trabajo**: Gestión de múltiples ubicaciones con geolocalización y NFC
 - **Gestión de Festivos**: Calendario automático con API de festivos oficiales
-- **Calendario Anual de Vacaciones (TREBEP)**: Planificación anual con modo días hábiles/naturales, control de remanentes del año anterior, Modo Ciclo de clic rápido y contabilidad unificada excluyendo fines de semana y festivos
+- **Calendario Anual de Vacaciones y Asuntos Propios (TREBEP)**: Planificación anual con modo días hábiles/naturales, control de remanentes del año anterior, Modo Ciclo de clic rápido, switch por equipo (`allow_personal_days`) para habilitar o deshabilitar asuntos propios y contabilidad unificada excluyendo fines de semana y festivos
+- **Integración S2S con SientiaMTX**: Sincronización segura servidor a servidor (Sanctum) de historial de asistencia y ausencias con SientiaMTX
 
 ### 📊 Reportes y Analytics
 - **Informes Profesionales**: Exportación en PDF (Browsershot), Excel y CSV
@@ -67,7 +70,7 @@ La documentación detallada está disponible en el directorio `public/docs` y se
 ## 🛠️ Instalación y Configuración
 
 ### Requisitos del Sistema
-- **PHP** ^8.1 (recomendado 8.2+)
+- **PHP** ^8.2 (recomendado 8.4)
 - **Composer** 2.x
 - **Node.js** 18.x o superior
 - **npm** o **yarn**
@@ -131,12 +134,14 @@ El código fuente de la aplicación móvil se encuentra en la carpeta `sientiaCT
 
 sientiaCTH implementa múltiples capas de seguridad:
 
-- **Autenticación robusta**: Laravel Sanctum con soporte 2FA opcional
-- **Protección CSRF**: En todos los formularios
-- **Sanitización HTML**: HTMLPurifier para contenido de usuarios
-- **Rate Limiting**: Protección contra ataques de fuerza bruta
-- **Auditoría completa**: Registro de acciones críticas
-- **Tokens seguros**: Para fichajes excepcionales y API
+- **Autenticación robusta**: Laravel Sanctum con expiración obligatoria de tokens y soporte 2FA opcional
+- **Cabeceras de Seguridad ENS**: Middleware dedicado con CSP, HSTS, X-Frame-Options y cabeceras recomendadas por el Esquema Nacional de Seguridad
+- **Bloqueo Anti-Fuerza Bruta**: Protección por intentos fallidos, bloqueo de IP y desbloqueo administrativo por usuario
+- **Cumplimiento RGPD y Legal**: Limpieza automática de eventos antiguos (`events:cleanup`) y páginas legales dinámicas editables desde administración
+- **SBOM (SPDX / CycloneDX)**: Generación automatizada de inventario de dependencias para auditoría de seguridad
+- **Protección CSRF y Sanitización HTML**: En todos los formularios y con HTMLPurifier para contenido de usuarios
+- **Auditoría completa**: Registro optimizado por diferencias (`InsertHistory`) de acciones críticas
+- **Tokens seguros**: Para fichajes excepcionales, API móvil y sincronización S2S con SientiaMTX
 
 ### Reportar Vulnerabilidades
 
@@ -182,7 +187,7 @@ Las contribuciones son bienvenidas. Por favor:
 
 ## 📊 Estado del Proyecto
 
-- ✅ **Versión estable**: 1.0.0
+- ✅ **Versión estable**: 1.3.0
 - ✅ **Producción**: Sistema probado en entornos reales
 - ✅ **Mantenimiento activo**: Actualizaciones y correcciones regulares
 - 🚀 **En desarrollo**: Nuevas funcionalidades en el roadmap
@@ -228,7 +233,7 @@ Cualquier apoyo es enormemente agradecido y ayuda a que sientiaCTH siga siendo g
 
 ---
 
-## �🔒 Seguridad
+## 🔒 Reporte Responsable
 
 Si descubres alguna vulnerabilidad de seguridad, por favor **NO** la publiques en GitHub Issues. En su lugar, contacta directamente con el equipo de desarrollo para que pueda ser atendida de forma responsable.
 

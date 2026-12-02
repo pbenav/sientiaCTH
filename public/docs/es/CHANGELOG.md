@@ -23,6 +23,25 @@ Este documento recoge los hitos más importantes en la evolución de **sientiaCT
 
 ---
 
+## 🏗️ Mayo – Noviembre 2026 (v1.2.5) - Livewire 3, Modo Kiosco, Seguridad ENS e Integración SientiaMTX
+
+### Modernización de Arquitectura y Rendimiento
+- **Migración a Livewire 3 y Jetstream 4**: Actualización integral del stack frontend y reubicación de componentes a `app/Livewire` con soporte para PHP 8.2–8.4.
+- **Prevención de N+1 (`preventLazyLoading`)**: Detección estricta y optimización de consultas en listados, informes y vistas de eventos.
+
+### Fichaje, Jornadas y Administración de Equipos
+- **Modo Kiosco (Numpad)**: Terminal de fichaje táctil compartido por centro de trabajo con validación por código de usuario y elevación segura.
+- **Jornada Única y Cierre de Gracia Ilimitado**: Nuevas reglas de horario para turnos continuos, margen de cierre ampliado y ajuste automático de duración máxima (`EventAdjustmentService`).
+- **Gestión Delegada de Usuarios**: Los administradores de equipo pueden crear, editar y gestionar usuarios de su equipo (incluyendo desbloqueo de intentos fallidos de acceso).
+- **Páginas Legales Dinámicas**: Aviso legal, política de privacidad y términos editables directamente desde la plataforma.
+
+### Integración, Seguridad y Cumplimiento (ENS / RGPD)
+- **Sincronización S2S con SientiaMTX**: Nuevo comando `php artisan mtx:sync-history` y canal seguro servidor-a-servidor (Sanctum) para sincronizar historial de asistencia y ausencias.
+- **Cabeceras de Seguridad ENS y SBOM**: Middleware de cabeceras HTTP conformes al Esquema Nacional de Seguridad y generación de SBOM (SPDX / CycloneDX).
+- **Cumplimiento RGPD Automatizado**: Comando programable `php artisan events:cleanup` para depuración de registros antiguos conforme a política de retención.
+
+---
+
 ## 🎨 Abril 2026 (v1.2.0) - Restauración de Interfaz y Mejora de UX
 
 ### Rediseño del Panel de Fichaje (Numpad)

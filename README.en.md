@@ -1,9 +1,10 @@
 # sientiaCTH - Time and Schedule Control
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/pbenav/sientiaCTH/releases)
+[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](https://github.com/pbenav/sientiaCTH/releases)
 [![Laravel](https://img.shields.io/badge/Laravel-10.x-red.svg)](https://laravel.com)
+[![Livewire](https://img.shields.io/badge/Livewire-3.x-fb70a9.svg)](https://livewire.laravel.com)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
-[![PHP](https://img.shields.io/badge/PHP-8.1%2B-purple.svg)](https://php.net)
+[![PHP](https://img.shields.io/badge/PHP-8.2%2B-purple.svg)](https://php.net)
 
 [🇪🇸 Versión en Español](README.md)
 
@@ -13,16 +14,18 @@ sientiaCTH is a comprehensive open-source solution for time tracking and busines
 
 ### 🎯 Time Management
 - **SmartClockIn**: Intelligent system that automatically detects the next action (clock in, pause, clock out)
-- **Flexible Schedules**: Support for shifts, grace periods, and time slot validation
+- **Flexible Schedules**: Support for shifts, single-shift schedules, configurable grace periods (including unlimited grace close), and time slot validation
+- **Kiosk Mode (Numpad)**: Fast touch clock-in terminal with user code for shared work center devices
 - **Exceptional Clock-ins**: Secure tokens for clock-ins outside regular hours
 - **Pause System**: Complete management of breaks within the workday
 
 ### 👥 Business Management
-- **Multi-team**: Multi-tenant architecture to manage multiple departments or companies
-- **Permission System**: 60+ granular permissions with 4 predefined roles
-- **Work Centers**: Management of multiple locations with geolocation
+- **Multi-team**: Multi-tenant architecture (Jetstream 4 + Livewire 3) to manage multiple departments or companies
+- **Permission System**: 60+ granular permissions with 4 predefined roles and delegated user management for team administrators
+- **Work Centers**: Management of multiple locations with geolocation and NFC tags
 - **Holiday Management**: Automatic calendar with official holidays API
-- **Annual Vacation Calendar (TREBEP)**: Full-year planner with working/calendar days modes, previous-year carryover tracking, quick-click Cycle Mode, and unified effective-day accounting excluding weekends and holidays
+- **Annual Vacation & Personal Days Calendar (TREBEP)**: Full-year planner with working/calendar days modes, previous-year carryover tracking, quick-click Cycle Mode, per-team switch (`allow_personal_days`) to enable or disable personal days, and unified effective-day accounting excluding weekends and holidays
+- **S2S Integration with SientiaMTX**: Secure server-to-server synchronization (Sanctum) of attendance and absence history with SientiaMTX
 
 ### 📊 Reports and Analytics
 - **Professional Reports**: Export to PDF (Browsershot), Excel, and CSV
@@ -67,7 +70,7 @@ Detailed documentation is available in the `public/docs` directory and is automa
 ## 🛠️ Installation and Setup
 
 ### System Requirements
-- **PHP** ^8.1 (recommended 8.2+)
+- **PHP** ^8.2 (recommended 8.4)
 - **Composer** 2.x
 - **Node.js** 18.x or higher
 - **npm** or **yarn**
@@ -157,12 +160,14 @@ flutter build ios
 
 sientiaCTH implements multiple layers of security:
 
-- **Robust Authentication**: Laravel Sanctum with optional 2FA support
-- **CSRF Protection**: On all forms
-- **HTML Sanitization**: HTMLPurifier for user content
-- **Rate Limiting**: Protection against brute force attacks
-- **Complete Audit**: Logging of critical actions
-- **Secure Tokens**: For exceptional clock-ins and API
+- **Robust Authentication**: Laravel Sanctum with mandatory token expiration and optional 2FA support
+- **ENS Security Headers**: Dedicated middleware enforcing CSP, HSTS, X-Frame-Options, and Spanish ENS-compliant HTTP headers
+- **Brute-Force Lockout**: Failed login attempt tracking, IP blocking, and per-user administrative lockout reset
+- **GDPR & Legal Compliance**: Automated cleanup of old events (`events:cleanup`) and dynamically editable legal pages
+- **SBOM (SPDX / CycloneDX)**: Automated dependency inventory generation for security audits
+- **CSRF Protection & HTML Sanitization**: On all forms and with HTMLPurifier for user content
+- **Complete Audit**: Diff-optimized logging (`InsertHistory`) of critical actions
+- **Secure Tokens**: For exceptional clock-ins, mobile API, and S2S SientiaMTX synchronization
 
 ### Reporting Vulnerabilities
 
@@ -208,7 +213,7 @@ Contributions are welcome! Please:
 
 ## 📊 Project Status
 
-- ✅ **Stable version**: 1.0.0
+- ✅ **Stable version**: 1.3.0
 - ✅ **Production**: System tested in real environments
 - ✅ **Active maintenance**: Regular updates and fixes
 - 🚀 **In development**: New features on the roadmap
