@@ -2,6 +2,9 @@
 
 namespace Tests\Unit;
 
+use App\Models\Event;
+use App\Models\EventType;
+use App\Models\Holiday;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\UserNonComputablePeriod;
@@ -152,5 +155,54 @@ class PersonalDaysTREBEPTest extends TestCase
         $trienniums = $this->service->calculateTrienniums($user, Carbon::create(2026, 1, 1));
         $this->assertEquals(5, $trienniums);
         $this->assertEquals(0, $this->service->calculateExtraSeniorityDays($trienniums));
+    }
+
+    /**
+     * Test: Un registro multi-día de Asuntos Propios que cruza fin de semana y festivos
+     * (incluido festivo en domingo trasladado a lunes) solo computa los días hábiles.
+     */
+    public function test_multiday_personal_event_excludes_weekends_and_holidays(): void
+    {
+        $user = User::factory()->withPersonalTeam()->create();
+        $team = $user->currentTeam;
+
+        $personalType = EventType::create([
+            'team_id' => $team->id,
+            'name' => 'Asuntos Propios',
+            'color' => '#f97316',
+        ]);
+
+        // Festivo en martes 2026-05-12 y festivo en domingo 2026-05-10 (trasladado al lunes 2026-05-11)
+        Holiday::create([
+            'team_id' => $team->id,
+            'name' => 'Festivo Domingo',
+            'date' => '2026-05-10',
+        ]);
+        Holiday::create([
+            'team_id' => $team->id,
+            'name' => 'Festivo Local',
+            'date' => '2026-05-12',
+        ]);
+
+        // Registro multi-día del viernes 2026-05-08 al miércoles 2026-05-13 (6 días naturales):
+        // - Vie 08: hábil (cuenta)
+        // - Sáb 09: fin de semana (NO cuenta)
+        // - Dom 10: fin de semana + festivo (NO cuenta)
+        // - Lun 11: festivo trasladado del domingo (NO cuenta)
+        // - Mar 12: festivo local (NO cuenta)
+        // - Mié 13: hábil (cuenta)
+        Event::create([
+            'user_id' => $user->id,
+            'team_id' => $team->id,
+            'event_type_id' => $personalType->id,
+            'start' => '2026-05-08 00:00:00',
+            'end' => '2026-05-13 00:00:00',
+            'description' => 'Asuntos Propios',
+            'is_open' => false,
+            'is_authorized' => false,
+        ]);
+
+        $used = $this->service->countUsedPersonalDaysInYear($user, $team->id, 2026);
+        $this->assertEquals(2, $used);
     }
 }

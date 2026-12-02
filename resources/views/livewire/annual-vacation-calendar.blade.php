@@ -3,7 +3,8 @@
     
     {{-- Flash Feedback --}}
     @if ($feedbackMessage)
-        <div x-data="{ show: true }" x-show="show" x-init="setTimeout(() => show = false, 4000)" 
+        <div wire:key="feedback-{{ $feedbackNonce }}"
+             x-data="{ show: true }" x-show="show" x-init="setTimeout(() => show = false, 4500)" 
              class="no-print p-4 rounded-xl shadow-sm border transition-all duration-300 {{ $feedbackType === 'error' ? 'bg-red-50 border-red-200 text-red-800' : ($feedbackType === 'info' ? 'bg-blue-50 border-blue-200 text-blue-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800') }}">
             <div class="flex items-center justify-between">
                 <div class="flex items-center space-x-2">
@@ -104,30 +105,45 @@
                         Herramienta activa al hacer clic:
                     </span>
                 </div>
+                @php
+                    $vacColor = $teamColors['vacation_current']['bg'] ?? '#22c55e';
+                    $vacText = $teamColors['vacation_current']['text'] ?? '#ffffff';
+                    $vacLabel = $teamColors['vacation_current']['label'] ?? 'Vacaciones';
+
+                    $carryColor = $teamColors['vacation_previous']['bg'] ?? '#06b6d4';
+                    $carryText = $teamColors['vacation_previous']['text'] ?? '#ffffff';
+
+                    $persColor = $teamColors['personal']['bg'] ?? '#f97316';
+                    $persText = $teamColors['personal']['text'] ?? '#ffffff';
+                    $persLabel = $teamColors['personal']['label'] ?? 'Asuntos Propios';
+                @endphp
                 <div class="flex flex-wrap items-center gap-2">
-                    {{-- Tool 1: Vacaciones año en curso (Green highlight) --}}
-                    <button wire:click="setTool('toggle_vacation_current')"
-                            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border flex items-center space-x-1.5 {{ $currentTool === 'toggle_vacation_current' ? 'bg-emerald-600 text-white border-emerald-600 ring-2 ring-emerald-300 ring-offset-1 shadow' : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100' }}">
-                        <span class="w-3 h-3 rounded-md bg-emerald-400 border border-emerald-600 inline-block"></span>
-                        <span>Vacaciones {{ $year }}</span>
+                    {{-- Tool 1: Vacaciones año en curso (color del equipo) --}}
+                    <button type="button" wire:click="setTool('toggle_vacation_current')"
+                            style="{{ $currentTool === 'toggle_vacation_current' ? "background-color: {$vacColor}; color: {$vacText}; border-color: {$vacColor};" : "border-color: {$vacColor}; color: #1f2937;" }}"
+                            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border flex items-center space-x-1.5 {{ $currentTool === 'toggle_vacation_current' ? 'ring-2 ring-offset-1 ring-gray-400 shadow' : 'bg-white hover:bg-gray-50' }}">
+                        <span class="w-3 h-3 rounded-md inline-block border border-black/20" style="background-color: {{ $vacColor }};"></span>
+                        <span>{{ $vacLabel }} {{ $year }}</span>
                     </button>
 
-                    {{-- Tool 2: Vacaciones año anterior (Cyan highlight / carryover) --}}
-                    <button wire:click="setTool('toggle_vacation_previous')"
-                            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border flex items-center space-x-1.5 {{ $currentTool === 'toggle_vacation_previous' ? 'bg-cyan-600 text-white border-cyan-600 ring-2 ring-cyan-300 ring-offset-1 shadow' : 'bg-cyan-50 text-cyan-800 border-cyan-200 hover:bg-cyan-100' }}">
-                        <span class="w-3 h-3 rounded-md bg-cyan-400 border border-cyan-600 inline-block"></span>
-                        <span>Vacaciones {{ $year - 1 }} (Remanente)</span>
+                    {{-- Tool 2: Vacaciones año anterior (Remanente) --}}
+                    <button type="button" wire:click="setTool('toggle_vacation_previous')"
+                            style="{{ $currentTool === 'toggle_vacation_previous' ? "background-color: {$carryColor}; color: {$carryText}; border-color: {$carryColor};" : "border-color: {$carryColor}; color: #1f2937;" }}"
+                            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border flex items-center space-x-1.5 {{ $currentTool === 'toggle_vacation_previous' ? 'ring-2 ring-offset-1 ring-gray-400 shadow' : 'bg-white hover:bg-gray-50' }}">
+                        <span class="w-3 h-3 rounded-md inline-block border border-black/20" style="background-color: {{ $carryColor }};"></span>
+                        <span>{{ $vacLabel }} {{ $year - 1 }} (Remanente)</span>
                     </button>
 
-                    {{-- Tool 3: Asuntos propios (Orange/Red highlight) --}}
-                    <button wire:click="setTool('toggle_personal')"
-                            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border flex items-center space-x-1.5 {{ $currentTool === 'toggle_personal' ? 'bg-orange-600 text-white border-orange-600 ring-2 ring-orange-300 ring-offset-1 shadow' : 'bg-orange-50 text-orange-800 border-orange-200 hover:bg-orange-100' }}">
-                        <span class="w-3 h-3 rounded-full bg-orange-400 border border-orange-600 inline-block"></span>
-                        <span>Asuntos Propios</span>
+                    {{-- Tool 3: Asuntos propios (color del equipo) --}}
+                    <button type="button" wire:click="setTool('toggle_personal')"
+                            style="{{ $currentTool === 'toggle_personal' ? "background-color: {$persColor}; color: {$persText}; border-color: {$persColor};" : "border-color: {$persColor}; color: #1f2937;" }}"
+                            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border flex items-center space-x-1.5 {{ $currentTool === 'toggle_personal' ? 'ring-2 ring-offset-1 ring-gray-400 shadow' : 'bg-white hover:bg-gray-50' }}">
+                        <span class="w-3 h-3 rounded-full inline-block border border-black/20" style="background-color: {{ $persColor }};"></span>
+                        <span>{{ $persLabel }}</span>
                     </button>
 
                     {{-- Tool 4: Limpiar / Borrar día --}}
-                    <button wire:click="setTool('clear')"
+                    <button type="button" wire:click="setTool('clear')"
                             class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border flex items-center space-x-1.5 {{ $currentTool === 'clear' ? 'bg-gray-800 text-white border-gray-800 ring-2 ring-gray-400 ring-offset-1 shadow' : 'bg-gray-100 text-gray-700 border-gray-200 hover:bg-gray-200' }}">
                         <svg class="w-3.5 h-3.5 text-gray-500 {{ $currentTool === 'clear' ? 'text-white' : '' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                         <span>Borrar día</span>
@@ -158,13 +174,23 @@
     </div>
 
     {{-- Quota & Metrics Summary Cards --}}
+    @php
+        $vacColor = $teamColors['vacation_current']['bg'] ?? '#22c55e';
+        $vacText = $teamColors['vacation_current']['text'] ?? '#ffffff';
+        $vacLabel = $teamColors['vacation_current']['label'] ?? 'Vacaciones';
+        $carryColor = $teamColors['vacation_previous']['bg'] ?? '#06b6d4';
+        $carryText = $teamColors['vacation_previous']['text'] ?? '#ffffff';
+        $persColor = $teamColors['personal']['bg'] ?? '#f97316';
+        $persText = $teamColors['personal']['text'] ?? '#ffffff';
+        $persLabel = $teamColors['personal']['label'] ?? 'Asuntos Propios';
+    @endphp
     <div class="summary-cards-grid grid grid-cols-1 md:grid-cols-3 gap-4">
         {{-- Card 1: Vacaciones Año en Curso --}}
-        <div class="summary-card bg-white rounded-2xl p-4 shadow-sm border border-emerald-100 border-l-4 border-l-emerald-500">
+        <div class="summary-card bg-white rounded-2xl p-4 shadow-sm border border-gray-200 border-l-4" style="border-left-color: {{ $vacColor }};">
             <div class="summary-card-header flex items-center justify-between mb-2">
                 <div class="flex items-center space-x-2">
-                    <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
-                    <h3 class="text-sm font-bold text-gray-900">Vacaciones {{ $year }}</h3>
+                    <span class="w-3 h-3 rounded-full inline-block" style="background-color: {{ $vacColor }};"></span>
+                    <h3 class="text-sm font-bold text-gray-900">{{ $vacLabel }} {{ $year }}</h3>
                 </div>
                 <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                     Cupo: {{ $vacationQuotaCurrent }} {{ ($targetUser && $targetUser->vacation_calculation_type === 'natural') ? 'días naturales' : 'días laborables' }}
@@ -192,11 +218,11 @@
         </div>
 
         {{-- Card 2: Vacaciones Año Anterior (Remanente) --}}
-        <div class="summary-card bg-white rounded-2xl p-4 shadow-sm border border-cyan-100 border-l-4 border-l-cyan-500">
+        <div class="summary-card bg-white rounded-2xl p-4 shadow-sm border border-gray-200 border-l-4" style="border-left-color: {{ $carryColor }};">
             <div class="summary-card-header flex items-center justify-between mb-2">
                 <div class="flex items-center space-x-2">
-                    <span class="w-3 h-3 rounded-full bg-cyan-500"></span>
-                    <h3 class="text-sm font-bold text-gray-900">Vacaciones {{ $year - 1 }} (Remanente)</h3>
+                    <span class="w-3 h-3 rounded-full inline-block" style="background-color: {{ $carryColor }};"></span>
+                    <h3 class="text-sm font-bold text-gray-900">{{ $vacLabel }} {{ $year - 1 }} (Remanente)</h3>
                 </div>
                 <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200">
                     Cupo: {{ $vacationQuotaPrevious }} {{ ($targetUser && $targetUser->vacation_calculation_type === 'natural') ? 'días naturales' : 'días laborables' }}
@@ -219,11 +245,11 @@
         </div>
 
         {{-- Card 3: Asuntos Propios (TREBEP) --}}
-        <div class="summary-card bg-white rounded-2xl p-4 shadow-sm border border-orange-100 border-l-4 border-l-orange-500">
+        <div class="summary-card bg-white rounded-2xl p-4 shadow-sm border border-gray-200 border-l-4" style="border-left-color: {{ $persColor }};">
             <div class="summary-card-header flex items-center justify-between mb-2">
                 <div class="flex items-center space-x-2">
-                    <span class="w-3 h-3 rounded-full bg-orange-500"></span>
-                    <h3 class="text-sm font-bold text-gray-900">Asuntos Particulares</h3>
+                    <span class="w-3 h-3 rounded-full inline-block" style="background-color: {{ $persColor }};"></span>
+                    <h3 class="text-sm font-bold text-gray-900">{{ $persLabel }}</h3>
                 </div>
                 <div class="flex items-center space-x-1.5">
                     @if ($personalBalance && ($personalBalance->seniority_days > 0 || $personalBalance->global_extra_days > 0))
@@ -316,22 +342,23 @@
                                     $holiday = $holidays[$dateStr] ?? null;
                                     $assignment = $dayMap[$dateStr] ?? null;
 
-                                    // Styling classes depending on status
+                                    // Styling classes & inline team colors depending on status
                                     $dayClass = 'relative h-8 w-8 mx-auto flex items-center justify-center rounded-lg font-medium text-xs transition-all cursor-pointer select-none';
+                                    $dayStyle = '';
 
                                     if ($holiday) {
                                         // Bank holiday: Red background with clear contrast
                                         $dayClass .= ' bg-red-600 text-white font-extrabold shadow-sm ring-2 ring-red-300 hover:bg-red-700';
-                                    } elseif ($assignment) {
+                                    } elseif ($assignment && in_array($assignment['type'], ['vacation_current', 'vacation_previous', 'personal'], true)) {
                                         if ($assignment['type'] === 'vacation_current') {
-                                            // Green highlight (Current year vacation) matching user's paper
-                                            $dayClass .= ' bg-emerald-500 text-white font-bold shadow-sm hover:bg-emerald-600 ring-2 ring-emerald-200';
+                                            $dayClass .= ' font-bold shadow-sm hover:opacity-90 ring-1 ring-black/10';
+                                            $dayStyle = "background-color: {$vacColor}; color: {$vacText};";
                                         } elseif ($assignment['type'] === 'vacation_previous') {
-                                            // Cyan highlight (Previous year carryover vacation)
-                                            $dayClass .= ' bg-cyan-500 text-white font-bold shadow-sm hover:bg-cyan-600 ring-2 ring-cyan-200';
+                                            $dayClass .= ' font-bold shadow-sm hover:opacity-90 ring-1 ring-black/10';
+                                            $dayStyle = "background-color: {$carryColor}; color: {$carryText};";
                                         } elseif ($assignment['type'] === 'personal') {
-                                            // Red/Orange highlight (Personal days - circled/badged)
-                                            $dayClass .= ' bg-orange-500 text-white font-bold shadow-sm hover:bg-orange-600 ring-2 ring-orange-200';
+                                            $dayClass .= ' font-bold shadow-sm hover:opacity-90 ring-1 ring-black/10';
+                                            $dayStyle = "background-color: {$persColor}; color: {$persText};";
                                         }
                                     } elseif ($isWeekend) {
                                         // Weekend (Saturday & Sunday in red styling)
@@ -345,6 +372,7 @@
                                 <div wire:key="day-{{ $dateStr }}-{{ $assignment ? $assignment['type'] : 'none' }}"
                                      wire:click="handleDayClick('{{ $dateStr }}')"
                                      title="{{ $holiday ? 'Festivo: ' . $holiday['name'] : ($assignment ? $assignment['description'] : ($isWeekend ? 'Fin de semana' : 'Día laborable - Haz clic para asignar ' . $currentTool)) }}"
+                                     style="{{ $dayStyle }}"
                                      class="{{ $dayClass }}">
                                     <span>{{ $day }}</span>
                                 </div>
@@ -359,16 +387,16 @@
                 <div class="flex flex-wrap items-center gap-4">
                     <span class="font-bold text-gray-700">Leyenda:</span>
                     <div class="flex items-center space-x-1.5">
-                        <span class="w-3.5 h-3.5 rounded bg-emerald-500 border border-emerald-600"></span>
-                        <span>Vacaciones {{ $year }} ({{ $stats['vacation_current_total'] }}/{{ $vacationQuotaCurrent }} días)</span>
+                        <span class="w-3.5 h-3.5 rounded border border-black/15 inline-block" style="background-color: {{ $vacColor }};"></span>
+                        <span>{{ $vacLabel }} {{ $year }} ({{ $stats['vacation_current_total'] }}/{{ $vacationQuotaCurrent }} días)</span>
                     </div>
                     <div class="flex items-center space-x-1.5">
-                        <span class="w-3.5 h-3.5 rounded bg-cyan-500 border border-cyan-600"></span>
-                        <span>Vacaciones {{ $year - 1 }} Remanente ({{ $stats['vacation_previous_total'] }}/{{ $vacationQuotaPrevious }} días)</span>
+                        <span class="w-3.5 h-3.5 rounded border border-black/15 inline-block" style="background-color: {{ $carryColor }};"></span>
+                        <span>{{ $vacLabel }} {{ $year - 1 }} Remanente ({{ $stats['vacation_previous_total'] }}/{{ $vacationQuotaPrevious }} días)</span>
                     </div>
                     <div class="flex items-center space-x-1.5">
-                        <span class="w-3.5 h-3.5 rounded-full bg-orange-500 border border-orange-600"></span>
-                        <span>Asuntos Propios ({{ $stats['personal_total'] }}/{{ $personalQuota }} días)</span>
+                        <span class="w-3.5 h-3.5 rounded-full border border-black/15 inline-block" style="background-color: {{ $persColor }};"></span>
+                        <span>{{ $persLabel }} ({{ $stats['personal_total'] }}/{{ $personalQuota }} días)</span>
                     </div>
                     <div class="flex items-center space-x-1.5">
                         <span class="w-3.5 h-3.5 rounded bg-red-600 border border-red-700 text-white flex items-center justify-center font-bold text-[9px]"></span>
@@ -443,13 +471,15 @@
                                     Período: {{ \Carbon\Carbon::parse($sug['start'])->format('d/m/Y') }} @if($sug['start'] !== $sug['end']) al {{ \Carbon\Carbon::parse($sug['end'])->format('d/m/Y') }} @endif
                                 </span>
                                 <div class="flex items-center space-x-2">
-                                    <button wire:click="applySuggestion('{{ $sug['start'] }}', '{{ $sug['end'] }}', 'toggle_vacation_current')" 
-                                            class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors">
-                                        Pedir como Vacaciones
+                                    <button type="button" wire:click="applySuggestion('{{ $sug['start'] }}', '{{ $sug['end'] }}', 'toggle_vacation_current')" 
+                                            style="background-color: {{ $vacColor }}; color: {{ $vacText }};"
+                                            class="px-3 py-1.5 hover:opacity-90 rounded-xl text-xs font-semibold shadow-sm transition-all">
+                                        Pedir como {{ $vacLabel }}
                                     </button>
-                                    <button wire:click="applySuggestion('{{ $sug['start'] }}', '{{ $sug['end'] }}', 'toggle_personal')" 
-                                            class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors">
-                                        Asuntos Propios
+                                    <button type="button" wire:click="applySuggestion('{{ $sug['start'] }}', '{{ $sug['end'] }}', 'toggle_personal')" 
+                                            style="background-color: {{ $persColor }}; color: {{ $persText }};"
+                                            class="px-3 py-1.5 hover:opacity-90 rounded-xl text-xs font-semibold shadow-sm transition-all">
+                                        {{ $persLabel }}
                                     </button>
                                 </div>
                             </div>

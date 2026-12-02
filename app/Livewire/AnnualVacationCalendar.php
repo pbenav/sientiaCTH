@@ -32,6 +32,95 @@ class AnnualVacationCalendar extends Component
     // Toast / feedback message
     public ?string $feedbackMessage = null;
     public ?string $feedbackType = 'success'; // success, error, info
+    public int $feedbackNonce = 0;
+
+    private function setFeedback(string $message, string $type = 'success'): void
+    {
+        $this->feedbackMessage = $message;
+        $this->feedbackType = $type;
+        $this->feedbackNonce++;
+    }
+
+    /**
+     * Devuelve el equipo activo sobre el que se está trabajando en el calendario anual.
+     */
+    private function getActiveTeam(?User $targetUser = null): ?\App\Models\Team
+    {
+        $currentUser = Auth::user();
+        if ($currentUser && $currentUser->currentTeam) {
+            return $currentUser->currentTeam;
+        }
+
+        $target = $targetUser ?? $this->getTargetUser();
+        if ($target && $target->currentTeam) {
+            return $target->currentTeam;
+        }
+
+        return $target?->teams()->first();
+    }
+
+    /**
+     * Normaliza un color hexadecimal (#rrggbb o #rrggbbaa) a #rrggbb.
+     */
+    private function normalizeHexColor(?string $color, string $fallback): string
+    {
+        if (!$color) {
+            return $fallback;
+        }
+        $c = trim($color);
+        if (preg_match('/^#([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?$/', $c, $m)) {
+            return '#' . strtolower($m[1]);
+        }
+        if (preg_match('/^#([0-9a-fA-F]{3})$/', $c, $m)) {
+            $h = strtolower($m[1]);
+            return '#' . $h[0] . $h[0] . $h[1] . $h[1] . $h[2] . $h[2];
+        }
+        return $fallback;
+    }
+
+    /**
+     * Calcula el color de texto (#ffffff o #111827) con mejor contraste sobre un fondo hex.
+     */
+    private function getContrastTextColor(string $hex): string
+    {
+        $clean = ltrim($this->normalizeHexColor($hex, '#10b981'), '#');
+        $r = hexdec(substr($clean, 0, 2));
+        $g = hexdec(substr($clean, 2, 2));
+        $b = hexdec(substr($clean, 4, 2));
+        $yiq = (($r * 299) + ($g * 587) + ($b * 114)) / 1000;
+        return $yiq >= 155 ? '#111827' : '#ffffff';
+    }
+
+    /**
+     * Devuelve los colores efectivos configurados en los tipos de registro del equipo activo.
+     */
+    private function resolveTeamColors(?\App\Models\Team $team): array
+    {
+        $vacationType = $team ? $this->getVacationEventType($team) : null;
+        $personalType = $team ? $this->getPersonalEventType($team) : null;
+
+        $vacHex = $this->normalizeHexColor($vacationType?->color, '#22c55e');
+        $persHex = $this->normalizeHexColor($personalType?->color, '#f97316');
+        $carryHex = '#06b6d4';
+
+        return [
+            'vacation_current' => [
+                'bg' => $vacHex,
+                'text' => $this->getContrastTextColor($vacHex),
+                'label' => $vacationType?->name ?? 'Vacaciones',
+            ],
+            'vacation_previous' => [
+                'bg' => $carryHex,
+                'text' => $this->getContrastTextColor($carryHex),
+                'label' => ($vacationType?->name ?? 'Vacaciones') . ' (' . ($this->year - 1) . ')',
+            ],
+            'personal' => [
+                'bg' => $persHex,
+                'text' => $this->getContrastTextColor($persHex),
+                'label' => $personalType?->name ?? 'Asuntos Propios',
+            ],
+        ];
+    }
 
     public function mount(?int $userId = null, ?int $year = null)
     {
@@ -69,8 +158,9 @@ class AnnualVacationCalendar extends Component
         }
 
         // Personal days quota from TREBEP calculation engine & balance ledger
+        $team = $this->getActiveTeam($user);
         $service = app(PersonalDaysService::class);
-        $balance = $service->syncBalanceForYear($user, $this->year);
+        $balance = $service->syncBalanceForYear($user, $this->year, $team?->id);
         $this->personalQuota = $balance->total_allocated;
     }
 
@@ -80,24 +170,37 @@ class AnnualVacationCalendar extends Component
     public function calculatePreviousYearUnusedVacations(User $user, int $prevYear): int
     {
         $quota = $user->getVacationDaysLimit();
+        $team = $this->getActiveTeam($user);
 
-        if (!$user->currentTeam) {
+        if (!$team) {
             return 0;
         }
 
         $holidays = $this->getHolidaysForYear($prevYear);
-        $tz = $user->currentTeam->timezone ?? config('app.timezone');
+        $tz = $team->timezone ?? config('app.timezone');
         $isNatural = ($user->vacation_calculation_type === 'natural');
+        $vacationType = $this->getVacationEventType($team);
 
         $events = Event::with('eventType')
             ->where('user_id', $user->id)
-            ->where('team_id', $user->currentTeam->id)
+            ->where('team_id', $team->id)
             ->where(function ($q) use ($prevYear) {
                 $q->whereYear('start', $prevYear)
                   ->orWhereYear('end', $prevYear);
             })
-            ->whereHas('eventType', function ($q) {
-                $q->where('name', 'like', '%Vacaciones%');
+            ->where(function ($q) use ($vacationType) {
+                if ($vacationType) {
+                    $q->where('event_type_id', $vacationType->id)
+                      ->orWhereHas('eventType', function ($sub) {
+                          $sub->where('name', 'like', '%Vacacion%')
+                              ->orWhere('name', 'like', '%Vacation%');
+                      });
+                } else {
+                    $q->whereHas('eventType', function ($sub) {
+                        $sub->where('name', 'like', '%Vacacion%')
+                            ->orWhere('name', 'like', '%Vacation%');
+                    });
+                }
             })
             ->get();
 
@@ -176,8 +279,7 @@ class AnnualVacationCalendar extends Component
     {
         $currentUser = Auth::user();
         if (!($currentUser->is_admin || $currentUser->isTeamAdmin())) {
-            $this->feedbackMessage = 'No tienes permisos para modificar los cupos anuales.';
-            $this->feedbackType = 'error';
+            $this->setFeedback('No tienes permisos para modificar los cupos anuales.', 'error');
             return;
         }
 
@@ -198,8 +300,7 @@ class AnnualVacationCalendar extends Component
         );
 
         $this->loadUserQuotas();
-        $this->feedbackMessage = 'Cupos anuales actualizados correctamente.';
-        $this->feedbackType = 'success';
+        $this->setFeedback('Cupos anuales actualizados correctamente.', 'success');
     }
 
     /**
@@ -209,109 +310,136 @@ class AnnualVacationCalendar extends Component
     {
         $currentUser = Auth::user();
         $targetUser = $this->getTargetUser();
+        $team = $this->getActiveTeam($targetUser);
 
-        if (!$targetUser || !$targetUser->currentTeam) {
+        if (!$targetUser || !$team) {
+            $this->setFeedback('No se pudo determinar el usuario o el equipo activo.', 'error');
             return;
         }
 
-        // Permission check: user themselves or team admin / global admin
-        $canEdit = $currentUser->id === $targetUser->id || $currentUser->is_admin || $currentUser->isTeamAdmin($targetUser->currentTeam);
+        // Permission check: user themselves or team admin / owner / global admin
+        $canEdit = $currentUser->id === $targetUser->id
+            || $currentUser->is_admin
+            || $currentUser->isTeamAdmin($team)
+            || $currentUser->ownsTeam($team);
+
         if (!$canEdit) {
-            $this->feedbackMessage = 'No tienes permiso para modificar eventos de este usuario.';
-            $this->feedbackType = 'error';
+            $this->setFeedback('No tienes permiso para modificar eventos de este usuario.', 'error');
             return;
         }
 
         $date = Carbon::parse($dateString);
-        $team = $targetUser->currentTeam;
         $holidays = $this->getHolidaysForYear();
 
         // Si el usuario intenta asignar sobre un fin de semana o festivo oficial (a menos que use la herramienta clear)
         if ($this->currentTool !== 'clear') {
             if ($date->isWeekend()) {
-                $this->feedbackMessage = 'No se pueden asignar vacaciones o asuntos propios en fines de semana (sábados y domingos).';
-                $this->feedbackType = 'error';
+                $this->setFeedback('No se pueden asignar vacaciones o asuntos propios en fines de semana (sábados y domingos).', 'error');
                 return;
             }
 
             if (isset($holidays[$date->format('Y-m-d')])) {
                 $hInfo = $holidays[$date->format('Y-m-d')];
-                $this->feedbackMessage = 'No se pueden asignar vacaciones o asuntos propios en días festivos (' . $hInfo['name'] . ').';
-                $this->feedbackType = 'error';
+                $this->setFeedback('No se pueden asignar vacaciones o asuntos propios en días festivos (' . $hInfo['name'] . ').', 'error');
                 return;
             }
         }
 
         // Restriction: Previous year carryover vacation can ONLY be taken in January (Month 1)
         if ($this->currentTool === 'toggle_vacation_previous' && (int)$date->month !== 1) {
-            $this->feedbackMessage = 'Los días de remanente de vacaciones del año anterior solo pueden disfrutarse durante el primer mes (enero).';
-            $this->feedbackType = 'error';
+            $this->setFeedback('Los días de remanente de vacaciones del año anterior solo pueden disfrutarse durante el primer mes (enero).', 'error');
             return;
         }
 
         // Restriction: Cannot take previous year carryover if there are no remaining days from that year
         if ($this->currentTool === 'toggle_vacation_previous' && $this->vacationQuotaPrevious <= 0) {
-            $this->feedbackMessage = 'No dispones de días de remanente de vacaciones pendientes del año anterior (' . ($this->year - 1) . ').';
-            $this->feedbackType = 'error';
+            $this->setFeedback('No dispones de días de remanente de vacaciones pendientes del año anterior (' . ($this->year - 1) . ').', 'error');
             return;
         }
 
-        // Retrieve existing vacation / personal day events overlapping this date
-        $existingEvents = Event::where('user_id', $targetUser->id)
+        // Determine destination event types first so matching works even with custom team names
+        $vacationType = $this->getVacationEventType($team);
+        $personalType = $this->getPersonalEventType($team);
+        $knownTypeIds = array_values(array_filter([$vacationType?->id, $personalType?->id]));
+
+        // Retrieve existing vacation / personal day events overlapping this date (with ±1 day buffer for UTC-shifted events)
+        $tz = $team->timezone ?? config('app.timezone');
+        $targetYmd = $date->format('Y-m-d');
+        $candidateEvents = Event::with('eventType')
+            ->where('user_id', $targetUser->id)
             ->where('team_id', $team->id)
-            ->whereDate('start', '<=', $date->format('Y-m-d'))
-            ->whereDate('end', '>=', $date->format('Y-m-d'))
-            ->whereHas('eventType', function ($q) {
-                $q->where('name', 'like', '%Vacaciones%')
-                  ->orWhere('name', 'like', '%Asuntos%');
+            ->whereDate('start', '<=', $date->copy()->addDay()->format('Y-m-d'))
+            ->whereDate('end', '>=', $date->copy()->subDay()->format('Y-m-d'))
+            ->where(function ($q) use ($knownTypeIds) {
+                if (!empty($knownTypeIds)) {
+                    $q->whereIn('event_type_id', $knownTypeIds)
+                      ->orWhereHas('eventType', function ($sub) {
+                          $sub->where('name', 'like', '%Vacacion%')
+                              ->orWhere('name', 'like', '%Vacation%')
+                              ->orWhere('name', 'like', '%Asuntos%')
+                              ->orWhere('name', 'like', '%Propios%')
+                              ->orWhere('name', 'like', '%Particular%')
+                              ->orWhere('name', 'like', '%Libre disposic%');
+                      });
+                } else {
+                    $q->whereHas('eventType', function ($sub) {
+                        $sub->where('name', 'like', '%Vacacion%')
+                            ->orWhere('name', 'like', '%Vacation%')
+                            ->orWhere('name', 'like', '%Asuntos%')
+                            ->orWhere('name', 'like', '%Propios%')
+                            ->orWhere('name', 'like', '%Particular%')
+                            ->orWhere('name', 'like', '%Libre disposic%');
+                    });
+                }
             })
             ->get();
+
+        // Filter candidates accurately in team timezone
+        $existingEvents = $candidateEvents->filter(function ($ev) use ($tz, $targetYmd) {
+            $hasTime = (strpos((string) $ev->start, '00:00:00') === false);
+            $s = $hasTime ? Carbon::parse($ev->start, 'UTC')->setTimezone($tz)->format('Y-m-d') : Carbon::parse($ev->start)->format('Y-m-d');
+            $e = $hasTime ? Carbon::parse($ev->end, 'UTC')->setTimezone($tz)->format('Y-m-d') : Carbon::parse($ev->end)->format('Y-m-d');
+            return $s <= $targetYmd && $e >= $targetYmd;
+        })->values();
 
         if ($this->currentTool === 'clear') {
             if ($existingEvents->isNotEmpty()) {
                 foreach ($existingEvents as $ev) {
-                    $ev->delete();
+                    $this->removeDayFromEvent($ev, $date);
                 }
-                $this->feedbackMessage = "Día {$date->format('d/m/Y')} limpiado.";
-                $this->feedbackType = 'info';
+                $this->setFeedback("Día {$date->format('d/m/Y')} limpiado.", 'info');
             }
             return;
         }
 
-        // Determine destination event type & carryover metadata
-        $vacationType = $this->getVacationEventType($team);
-        $personalType = $this->getPersonalEventType($team);
-
         if ($this->currentTool === 'toggle_personal') {
             $typeToSet = $personalType;
             $carryover = false;
-            $desc = 'Asuntos Propios';
+            $desc = $personalType?->name ?? 'Asuntos Propios';
         } elseif ($this->currentTool === 'toggle_vacation_previous') {
             $typeToSet = $vacationType;
             $carryover = true;
-            $desc = 'Vacaciones (' . ($this->year - 1) . ')';
+            $desc = ($vacationType?->name ?? 'Vacaciones') . ' (' . ($this->year - 1) . ')';
         } else { // toggle_vacation_current
             $typeToSet = $vacationType;
             $carryover = false;
-            $desc = 'Vacaciones (' . $this->year . ')';
+            $desc = ($vacationType?->name ?? 'Vacaciones') . ' (' . $this->year . ')';
         }
 
         if (!$typeToSet) {
-            $this->feedbackMessage = 'No se encontró el tipo de evento correspondiente en el equipo.';
-            $this->feedbackType = 'error';
+            $this->setFeedback('No se encontró el tipo de registro correspondiente configurado en el equipo.', 'error');
             return;
         }
 
         // If there's already an event of the same type on this exact day, toggle off (delete / split)
         $sameDayEvent = $existingEvents->first(function ($ev) use ($typeToSet, $carryover) {
             $evCarryover = str_contains($ev->observations ?? '', 'carryover:1') || str_contains($ev->description ?? '', (string)($this->year - 1));
-            return $ev->event_type_id === $typeToSet->id && $evCarryover === $carryover;
+            return (int)$ev->event_type_id === (int)$typeToSet->id && $evCarryover === $carryover;
         });
 
         if ($sameDayEvent) {
             $this->removeDayFromEvent($sameDayEvent, $date);
-            $this->feedbackMessage = "Eliminada asignación del {$date->format('d/m/Y')}.";
-            $this->feedbackType = 'info';
+            $this->setFeedback("Eliminada asignación del {$date->format('d/m/Y')}.", 'info');
             return;
         }
 
@@ -319,20 +447,17 @@ class AnnualVacationCalendar extends Component
         $stats = $this->stats;
         if ($this->currentTool === 'toggle_vacation_current') {
             if ($stats['vacation_current_remaining'] <= 0) {
-                $this->feedbackMessage = "Has alcanzado el límite máximo de vacaciones para este año ({$this->vacationQuotaCurrent} días). No puedes planificar más.";
-                $this->feedbackType = 'error';
+                $this->setFeedback("Has alcanzado el límite máximo de vacaciones para este año ({$this->vacationQuotaCurrent} días). No puedes planificar más.", 'error');
                 return;
             }
         } elseif ($this->currentTool === 'toggle_vacation_previous') {
             if ($stats['vacation_previous_remaining'] <= 0) {
-                $this->feedbackMessage = "Has consumido todo el remanente disponible del año anterior ({$this->vacationQuotaPrevious} días).";
-                $this->feedbackType = 'error';
+                $this->setFeedback("Has consumido todo el remanente disponible del año anterior ({$this->vacationQuotaPrevious} días).", 'error');
                 return;
             }
         } elseif ($this->currentTool === 'toggle_personal') {
             if ($stats['personal_remaining'] <= 0) {
-                $this->feedbackMessage = "Has alcanzado el cupo máximo de días de asuntos particulares ({$this->personalQuota} días).";
-                $this->feedbackType = 'error';
+                $this->setFeedback("Has alcanzado el cupo máximo de días de asuntos particulares ({$this->personalQuota} días).", 'error');
                 return;
             }
         }
@@ -345,12 +470,33 @@ class AnnualVacationCalendar extends Component
         // Add day with adjacent merging
         $this->addDayWithAdjacentMerge($targetUser, $team, $typeToSet, $date, $carryover, $desc);
 
-        $this->feedbackMessage = "{$desc} asignado el {$date->format('d/m/Y')}.";
-        $this->feedbackType = 'success';
+        $this->setFeedback("{$desc} asignado el {$date->format('d/m/Y')}.", 'success');
     }
 
     /**
-     * Remove a single day from an event (splits or shrinks if multi-day, deletes if single day)
+     * Recorta fines de semana y festivos de los extremos de un rango de fechas.
+     * Devuelve [Carbon $start, Carbon $end] o null si no queda ningún día hábil.
+     */
+    private function trimNonWorkingEdges(Carbon $start, Carbon $end, array $holidays): ?array
+    {
+        $s = $start->copy()->startOfDay();
+        $e = $end->copy()->startOfDay();
+
+        while ($s->lte($e) && ($s->isWeekend() || isset($holidays[$s->format('Y-m-d')]))) {
+            $s->addDay();
+        }
+
+        while ($e->gte($s) && ($e->isWeekend() || isset($holidays[$e->format('Y-m-d')]))) {
+            $e->subDay();
+        }
+
+        return $s->lte($e) ? [$s, $e] : null;
+    }
+
+    /**
+     * Remove a single day from an event (splits or shrinks if multi-day, deletes if single day).
+     * Para eventos de Asuntos Propios recorta además fines de semana/festivos en los extremos
+     * para no dejar registros fantasma sin días hábiles.
      */
     private function removeDayFromEvent(Event $event, Carbon $date): void
     {
@@ -358,40 +504,84 @@ class AnnualVacationCalendar extends Component
         $evEnd = Carbon::parse($event->end, 'UTC')->startOfDay();
         $targetDate = $date->copy()->startOfDay();
 
-        if ($evStart->eq($evEnd) || ($evStart->eq($targetDate) && $evEnd->eq($targetDate))) {
+        $event->loadMissing('eventType');
+        $typeName = $event->eventType ? strtolower($event->eventType->name) : '';
+        $isPersonal = str_contains($typeName, 'asuntos') || str_contains($typeName, 'propios');
+        $holidays = $isPersonal ? $this->getHolidaysForYear((int) $targetDate->year) : [];
+
+        if ($evStart->gt($evEnd) || $evStart->eq($evEnd) || ($evStart->eq($targetDate) && $evEnd->eq($targetDate))) {
             $event->delete();
             return;
         }
 
         if ($targetDate->eq($evStart)) {
             // Target is first day: shrink start
-            $event->start = $evStart->addDay()->format('Y-m-d 00:00:00');
+            $newStart = $evStart->copy()->addDay();
+            $newEnd = $evEnd->copy();
+            if ($isPersonal) {
+                $trimmed = $this->trimNonWorkingEdges($newStart, $newEnd, $holidays);
+                if (!$trimmed) {
+                    $event->delete();
+                    return;
+                }
+                [$newStart, $newEnd] = $trimmed;
+            }
+            $event->start = $newStart->format('Y-m-d 00:00:00');
+            $event->end = $newEnd->format('Y-m-d 00:00:00');
             $event->save();
         } elseif ($targetDate->eq($evEnd)) {
             // Target is last day: shrink end
-            $event->end = $evEnd->subDay()->format('Y-m-d 00:00:00');
+            $newStart = $evStart->copy();
+            $newEnd = $evEnd->copy()->subDay();
+            if ($isPersonal) {
+                $trimmed = $this->trimNonWorkingEdges($newStart, $newEnd, $holidays);
+                if (!$trimmed) {
+                    $event->delete();
+                    return;
+                }
+                [$newStart, $newEnd] = $trimmed;
+            }
+            $event->start = $newStart->format('Y-m-d 00:00:00');
+            $event->end = $newEnd->format('Y-m-d 00:00:00');
             $event->save();
         } elseif ($targetDate->gt($evStart) && $targetDate->lt($evEnd)) {
             // Target is in the middle: split into two events
-            $origEnd = $evEnd->copy();
-            
-            // First chunk ends day before targetDate
-            $event->end = $targetDate->copy()->subDay()->format('Y-m-d 00:00:00');
-            $event->save();
+            $leftStart = $evStart->copy();
+            $leftEnd = $targetDate->copy()->subDay();
+            $rightStart = $targetDate->copy()->addDay();
+            $rightEnd = $evEnd->copy();
 
-            // Second chunk starts day after targetDate
-            Event::create([
-                'user_id' => $event->user_id,
-                'team_id' => $event->team_id,
-                'event_type_id' => $event->event_type_id,
-                'start' => $targetDate->copy()->addDay()->format('Y-m-d 00:00:00'),
-                'end' => $origEnd->format('Y-m-d 00:00:00'),
-                'description' => $event->description,
-                'observations' => $event->observations,
-                'is_open' => false,
-                'is_authorized' => $event->is_authorized,
-                'is_exceptional' => $event->is_exceptional,
-            ]);
+            $leftChunk = $isPersonal ? $this->trimNonWorkingEdges($leftStart, $leftEnd, $holidays) : [$leftStart, $leftEnd];
+            $rightChunk = $isPersonal ? $this->trimNonWorkingEdges($rightStart, $rightEnd, $holidays) : [$rightStart, $rightEnd];
+
+            if ($leftChunk && $rightChunk) {
+                $event->start = $leftChunk[0]->format('Y-m-d 00:00:00');
+                $event->end = $leftChunk[1]->format('Y-m-d 00:00:00');
+                $event->save();
+
+                Event::create([
+                    'user_id' => $event->user_id,
+                    'team_id' => $event->team_id,
+                    'event_type_id' => $event->event_type_id,
+                    'start' => $rightChunk[0]->format('Y-m-d 00:00:00'),
+                    'end' => $rightChunk[1]->format('Y-m-d 00:00:00'),
+                    'description' => $event->description,
+                    'observations' => $event->observations,
+                    'is_open' => false,
+                    'is_authorized' => $event->is_authorized,
+                    'is_exceptional' => $event->is_exceptional,
+                ]);
+            } elseif ($leftChunk) {
+                $event->start = $leftChunk[0]->format('Y-m-d 00:00:00');
+                $event->end = $leftChunk[1]->format('Y-m-d 00:00:00');
+                $event->save();
+            } elseif ($rightChunk) {
+                $event->start = $rightChunk[0]->format('Y-m-d 00:00:00');
+                $event->end = $rightChunk[1]->format('Y-m-d 00:00:00');
+                $event->save();
+            } else {
+                $event->delete();
+            }
         }
     }
 
@@ -472,7 +662,12 @@ class AnnualVacationCalendar extends Component
             return;
         }
 
-        $team = $targetUser->currentTeam;
+        $team = $this->getActiveTeam($targetUser);
+        if (!$team) {
+            $this->setFeedback('No se pudo determinar el equipo activo.', 'error');
+            return;
+        }
+
         $vacationType = $this->getVacationEventType($team);
         $personalType = $this->getPersonalEventType($team);
 
@@ -480,8 +675,12 @@ class AnnualVacationCalendar extends Component
         $holidays = $this->getHolidaysForYear();
 
         $typeToSet = $toolType === 'toggle_personal' ? $personalType : $vacationType;
+        if (!$typeToSet) {
+            $this->setFeedback('No se encontró el tipo de registro correspondiente configurado en el equipo.', 'error');
+            return;
+        }
         $carryover = $toolType === 'toggle_vacation_previous';
-        $desc = $toolType === 'toggle_personal' ? 'Asuntos Propios' : ($carryover ? 'Vacaciones (' . ($this->year - 1) . ')' : 'Vacaciones (' . $this->year . ')');
+        $desc = $toolType === 'toggle_personal' ? ($personalType?->name ?? 'Asuntos Propios') : ($carryover ? ($vacationType?->name ?? 'Vacaciones') . ' (' . ($this->year - 1) . ')' : ($vacationType?->name ?? 'Vacaciones') . ' (' . $this->year . ')');
 
         $stats = $this->stats;
         $availableDays = $toolType === 'toggle_personal' 
@@ -489,11 +688,11 @@ class AnnualVacationCalendar extends Component
             : ($carryover ? $stats['vacation_previous_remaining'] : $stats['vacation_current_remaining']);
 
         if ($availableDays <= 0) {
-            $this->feedbackMessage = "No tienes días suficientes disponibles en tu cupo para aplicar esta sugerencia.";
-            $this->feedbackType = 'error';
+            $this->setFeedback("No tienes días suficientes disponibles en tu cupo para aplicar esta sugerencia.", 'error');
             return;
         }
 
+        $knownTypeIds = array_values(array_filter([$vacationType?->id, $personalType?->id]));
         $assignedCount = 0;
         foreach ($period as $dt) {
             $dtStr = $dt->format('Y-m-d');
@@ -511,9 +710,23 @@ class AnnualVacationCalendar extends Component
                 ->where('team_id', $team->id)
                 ->whereDate('start', '<=', $dtStr)
                 ->whereDate('end', '>=', $dtStr)
-                ->whereHas('eventType', function ($q) {
-                    $q->where('name', 'like', '%Vacaciones%')
-                      ->orWhere('name', 'like', '%Asuntos%');
+                ->where(function ($q) use ($knownTypeIds) {
+                    if (!empty($knownTypeIds)) {
+                        $q->whereIn('event_type_id', $knownTypeIds)
+                          ->orWhereHas('eventType', function ($sub) {
+                              $sub->where('name', 'like', '%Vacacion%')
+                                  ->orWhere('name', 'like', '%Asuntos%')
+                                  ->orWhere('name', 'like', '%Propios%')
+                                  ->orWhere('name', 'like', '%Particular%');
+                          });
+                    } else {
+                        $q->whereHas('eventType', function ($sub) {
+                            $sub->where('name', 'like', '%Vacacion%')
+                                ->orWhere('name', 'like', '%Asuntos%')
+                                ->orWhere('name', 'like', '%Propios%')
+                                ->orWhere('name', 'like', '%Particular%');
+                        });
+                    }
                 })
                 ->get();
 
@@ -525,8 +738,7 @@ class AnnualVacationCalendar extends Component
             $assignedCount++;
         }
 
-        $this->feedbackMessage = "Se aplicó el puente/vacaciones: {$assignedCount} días laborables asignados.";
-        $this->feedbackType = 'success';
+        $this->setFeedback("Se aplicó el puente/vacaciones: {$assignedCount} días laborables asignados.", 'success');
     }
 
     private function getTargetUser(): ?User
@@ -537,8 +749,12 @@ class AnnualVacationCalendar extends Component
     private function getVacationEventType($team): ?EventType
     {
         return $team->eventTypes()
-            ->where('name', 'like', '%Vacaciones%')
-            ->first() ?? EventType::where('name', 'like', '%Vacaciones%')->first();
+            ->where(function ($q) {
+                $q->where('name', 'like', '%Vacacion%')
+                  ->orWhere('name', 'like', '%Vacation%');
+            })
+            ->first()
+            ?? EventType::where('name', 'like', '%Vacacion%')->first();
     }
 
     private function getPersonalEventType($team): ?EventType
@@ -546,19 +762,25 @@ class AnnualVacationCalendar extends Component
         return $team->eventTypes()
             ->where(function ($q) {
                 $q->where('name', 'like', '%Asuntos%')
-                  ->orWhere('name', 'like', '%Propios%');
+                  ->orWhere('name', 'like', '%Propios%')
+                  ->orWhere('name', 'like', '%Particular%')
+                  ->orWhere('name', 'like', '%Libre disposic%')
+                  ->orWhere('name', 'like', '%Personal%');
             })
-            ->first() ?? EventType::where('name', 'like', '%Asuntos%')->first();
+            ->first()
+            ?? EventType::where('name', 'like', '%Asuntos%')
+                ->orWhere('name', 'like', '%Propios%')
+                ->first();
     }
 
     public function getHolidaysForYear(?int $year = null): array
     {
-        $targetUser = $this->getTargetUser();
-        if (!$targetUser || !$targetUser->currentTeam) return [];
+        $team = $this->getActiveTeam();
+        if (!$team) return [];
 
         $targetYear = $year ?? $this->year;
 
-        $rawHolidays = Holiday::where('team_id', $targetUser->currentTeam->id)
+        $rawHolidays = Holiday::where('team_id', $team->id)
             ->whereYear('date', $targetYear)
             ->get();
 
@@ -598,40 +820,75 @@ class AnnualVacationCalendar extends Component
     public function getDayMap(): array
     {
         $targetUser = $this->getTargetUser();
-        if (!$targetUser || !$targetUser->currentTeam) return [];
+        $team = $this->getActiveTeam($targetUser);
+        if (!$targetUser || !$team) return [];
 
-        $tz = $targetUser->currentTeam->timezone ?? config('app.timezone');
+        $tz = $team->timezone ?? config('app.timezone');
+        $holidays = $this->getHolidaysForYear();
+        $vacationType = $this->getVacationEventType($team);
+        $personalType = $this->getPersonalEventType($team);
+        $knownTypeIds = array_values(array_filter([$vacationType?->id, $personalType?->id]));
 
         $events = Event::with('eventType')
             ->where('user_id', $targetUser->id)
-            ->where('team_id', $targetUser->currentTeam->id)
+            ->where('team_id', $team->id)
             ->where(function ($q) {
                 $q->whereYear('start', $this->year)
                   ->orWhereYear('end', $this->year);
             })
-            ->whereHas('eventType', function ($q) {
-                $q->where('name', 'like', '%Vacaciones%')
-                  ->orWhere('name', 'like', '%Asuntos%');
+            ->where(function ($q) use ($knownTypeIds) {
+                if (!empty($knownTypeIds)) {
+                    $q->whereIn('event_type_id', $knownTypeIds)
+                      ->orWhereHas('eventType', function ($sub) {
+                          $sub->where('name', 'like', '%Vacacion%')
+                              ->orWhere('name', 'like', '%Vacation%')
+                              ->orWhere('name', 'like', '%Asuntos%')
+                              ->orWhere('name', 'like', '%Propios%')
+                              ->orWhere('name', 'like', '%Particular%')
+                              ->orWhere('name', 'like', '%Libre disposic%');
+                      });
+                } else {
+                    $q->whereHas('eventType', function ($sub) {
+                        $sub->where('name', 'like', '%Vacacion%')
+                            ->orWhere('name', 'like', '%Vacation%')
+                            ->orWhere('name', 'like', '%Asuntos%')
+                            ->orWhere('name', 'like', '%Propios%')
+                            ->orWhere('name', 'like', '%Particular%')
+                            ->orWhere('name', 'like', '%Libre disposic%');
+                    });
+                }
             })
             ->get();
 
         $map = [];
 
         foreach ($events as $event) {
-            $typeName = $event->eventType ? strtolower($event->eventType->name) : '';
-            $isPersonal = str_contains($typeName, 'asuntos') || str_contains($typeName, 'propios');
-            $isVacation = str_contains($typeName, 'vacaciones');
+            $typeName = $event->eventType ? mb_strtolower($event->eventType->name) : '';
+            $isPersonal = ($personalType && (int) $event->event_type_id === (int) $personalType->id)
+                || str_contains($typeName, 'asuntos')
+                || str_contains($typeName, 'propios')
+                || str_contains($typeName, 'particular')
+                || str_contains($typeName, 'libre disposic');
+            $isVacation = !$isPersonal && (
+                ($vacationType && (int) $event->event_type_id === (int) $vacationType->id)
+                || str_contains($typeName, 'vacacion')
+                || str_contains($typeName, 'vacation')
+            );
             $isCarryover = str_contains($event->observations ?? '', 'carryover:1') 
                 || str_contains($event->description ?? '', (string)($this->year - 1))
                 || str_contains($event->observations ?? '', (string)($this->year - 1));
 
-            $hasTime = (strpos($event->start, '00:00:00') === false);
+            $hasTime = (strpos((string) $event->start, '00:00:00') === false);
             if ($hasTime) {
                 $start = Carbon::parse($event->start, 'UTC')->setTimezone($tz);
-                $end = Carbon::parse($event->end, 'UTC')->setTimezone($tz);
+                $end = $event->end ? Carbon::parse($event->end, 'UTC')->setTimezone($tz) : $start->copy();
             } else {
                 $start = Carbon::parse($event->start);
-                $end = Carbon::parse($event->end);
+                $end = $event->end ? Carbon::parse($event->end) : $start->copy();
+            }
+
+            if ($start->copy()->startOfDay()->gt($end->copy()->startOfDay())) {
+                continue;
             }
 
             $period = CarbonPeriod::create(
@@ -643,6 +900,13 @@ class AnnualVacationCalendar extends Component
                 if ((int)$dt->year !== $this->year) continue;
 
                 $key = $dt->format('Y-m-d');
+
+                // Los días de asuntos propios no se pueden disfrutar en fines de semana ni festivos:
+                // si un registro abarca varios días, se omiten fines de semana y festivos intermedios.
+                if ($isPersonal && ($dt->isWeekend() || isset($holidays[$key]))) {
+                    continue;
+                }
+
                 $type = 'other';
                 if ($isPersonal) {
                     $type = 'personal';
@@ -656,6 +920,7 @@ class AnnualVacationCalendar extends Component
                     'description' => $event->description,
                     'is_authorized' => (bool)$event->is_authorized,
                     'is_past' => $dt->isPast(),
+                    'color' => $event->eventType?->color,
                 ];
             }
         }
@@ -797,13 +1062,23 @@ class AnnualVacationCalendar extends Component
         // Regla: Días disfrutados o planificados en enero del año siguiente (year + 1)
         // a cuenta del remanente del año actual ($this->year)
         $vacationTakenInNextYear = 0;
-        if ($targetUser && $targetUser->currentTeam) {
+        $activeTeam = $this->getActiveTeam($targetUser);
+        if ($targetUser && $activeTeam) {
             $nextYear = $this->year + 1;
-            $tz = $targetUser->currentTeam->timezone ?? config('app.timezone');
+            $tz = $activeTeam->timezone ?? config('app.timezone');
+            $vacationType = $this->getVacationEventType($activeTeam);
             $nextYearEvents = Event::where('user_id', $targetUser->id)
-                ->where('team_id', $targetUser->currentTeam->id)
+                ->where('team_id', $activeTeam->id)
                 ->whereYear('start', $nextYear)
                 ->whereMonth('start', 1) // Solo en enero
+                ->where(function ($q) use ($vacationType) {
+                    if ($vacationType) {
+                        $q->where('event_type_id', $vacationType->id)
+                          ->orWhereHas('eventType', fn($sub) => $sub->where('name', 'like', '%Vacacion%')->orWhere('name', 'like', '%Vacation%'));
+                    } else {
+                        $q->whereHas('eventType', fn($sub) => $sub->where('name', 'like', '%Vacacion%')->orWhere('name', 'like', '%Vacation%'));
+                    }
+                })
                 ->where(function ($q) {
                     $q->where('observations', 'like', '%carryover:1%')
                       ->orWhere('description', 'like', '%(' . $this->year . ')%')
@@ -815,13 +1090,17 @@ class AnnualVacationCalendar extends Component
 
             $countedNextYearDates = [];
             foreach ($nextYearEvents as $ev) {
-                $hasTime = (strpos($ev->start, '00:00:00') === false);
+                $hasTime = (strpos((string) $ev->start, '00:00:00') === false);
                 if ($hasTime) {
                     $startNext = Carbon::parse($ev->start, 'UTC')->setTimezone($tz);
-                    $endNext = Carbon::parse($ev->end, 'UTC')->setTimezone($tz);
+                    $endNext = $ev->end ? Carbon::parse($ev->end, 'UTC')->setTimezone($tz) : $startNext->copy();
                 } else {
                     $startNext = Carbon::parse($ev->start);
-                    $endNext = Carbon::parse($ev->end);
+                    $endNext = $ev->end ? Carbon::parse($ev->end) : $startNext->copy();
+                }
+
+                if ($startNext->copy()->startOfDay()->gt($endNext->copy()->startOfDay())) {
+                    continue;
                 }
 
                 $period = CarbonPeriod::create($startNext->format('Y-m-d'), $endNext->format('Y-m-d'));
@@ -956,10 +1235,11 @@ class AnnualVacationCalendar extends Component
         }
 
         $targetUser = $this->getTargetUser();
+        $activeTeam = $this->getActiveTeam($targetUser);
         $personalBalance = null;
         if ($targetUser) {
             $service = app(PersonalDaysService::class);
-            $personalBalance = $service->syncBalanceForYear($targetUser, $this->year);
+            $personalBalance = $service->syncBalanceForYear($targetUser, $this->year, $activeTeam?->id);
         }
 
         return view('livewire.annual-vacation-calendar', [
@@ -971,6 +1251,7 @@ class AnnualVacationCalendar extends Component
             'suggestions' => $this->optimizationSuggestions,
             'targetUser' => $targetUser,
             'personalBalance' => $personalBalance,
+            'teamColors' => $this->resolveTeamColors($activeTeam),
         ]);
     }
 }

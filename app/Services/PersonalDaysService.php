@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Event;
+use App\Models\Holiday;
 use App\Models\PersonalDayBalance;
 use App\Models\Team;
 use App\Models\TeamAnnualLeaveConfig;
@@ -128,10 +129,10 @@ class PersonalDaysService
     /**
      * Sincroniza o crea el balance para un usuario y año fiscal concreto
      */
-    public function syncBalanceForYear(User $user, int $year): PersonalDayBalance
+    public function syncBalanceForYear(User $user, int $year, ?int $forcedTeamId = null): PersonalDayBalance
     {
         $team = $user->currentTeam;
-        $teamId = $team ? $team->id : ($user->teams()->first()?->id ?? 1);
+        $teamId = $forcedTeamId ?? ($team ? $team->id : ($user->teams()->first()?->id ?? 1));
 
         $config = TeamAnnualLeaveConfig::firstOrCreate(
             ['team_id' => $teamId, 'year' => $year],
@@ -196,7 +197,34 @@ class PersonalDaysService
     }
 
     /**
-     * Cuenta cuántos días de asuntos propios ha consumido el usuario en el año
+     * Obtiene el mapa de fechas festivas (Y-m-d => true) de un equipo en un año,
+     * trasladando automáticamente los festivos en domingo al lunes siguiente.
+     */
+    public function getHolidayDatesForTeamYear(int $teamId, int $year): array
+    {
+        $rawHolidays = Holiday::where('team_id', $teamId)
+            ->whereYear('date', $year)
+            ->get();
+
+        $holidays = [];
+        foreach ($rawHolidays as $h) {
+            $c = Carbon::parse($h->date);
+            $holidays[$c->format('Y-m-d')] = true;
+
+            if ($c->dayOfWeekIso === 7) {
+                $nextMonday = $c->copy()->addDay();
+                if ((int) $nextMonday->year === $year) {
+                    $holidays[$nextMonday->format('Y-m-d')] = true;
+                }
+            }
+        }
+
+        return $holidays;
+    }
+
+    /**
+     * Cuenta cuántos días hábiles de asuntos propios ha consumido el usuario en el año
+     * (excluyendo siempre fines de semana y festivos, incluso en registros de varios días).
      */
     public function countUsedPersonalDaysInYear(User $user, int $teamId, int $year): int
     {
@@ -212,6 +240,7 @@ class PersonalDaysService
             })
             ->get();
 
+        $holidays = $this->getHolidayDatesForTeamYear($teamId, $year);
         $tz = $user->currentTeam->timezone ?? config('app.timezone');
         $countedDates = [];
         foreach ($events as $event) {
@@ -231,7 +260,10 @@ class PersonalDaysService
 
             foreach ($period as $dt) {
                 if ((int)$dt->year !== $year) continue;
+                // Los asuntos propios solo computan días hábiles (nunca fines de semana ni festivos)
+                if ($dt->isWeekend()) continue;
                 $dateKey = $dt->format('Y-m-d');
+                if (isset($holidays[$dateKey])) continue;
                 if (isset($countedDates[$dateKey])) continue;
                 $countedDates[$dateKey] = true;
             }
