@@ -70,6 +70,19 @@
                                 @enderror
                             </div>
 
+                            <div class="pt-2 border-t border-gray-100">
+                                <label class="inline-flex items-center gap-3 cursor-pointer">
+                                    <input type="hidden" name="allowances_enabled" value="0">
+                                    <input type="checkbox" name="allowances_enabled" value="1"
+                                           {{ old('allowances_enabled', $team->allowances_enabled ?? false) ? 'checked' : '' }}
+                                           class="rounded border-gray-300 text-teal-600 shadow-sm focus:ring-teal-500">
+                                    <div>
+                                        <span class="text-sm font-semibold text-gray-800">💼 Habilitar módulo de Dietas y Desplazamientos</span>
+                                        <p class="text-xs text-gray-500">Activa el módulo para este equipo. Después el coordinador podrá autorizarlo de forma granular por usuario.</p>
+                                    </div>
+                                </label>
+                            </div>
+
                             <div class="flex justify-end">
                                 <button type="submit" class="px-4 py-2 bg-gray-800 text-white rounded-md hover:bg-gray-700">
                                     {{ __('Update Team') }}
@@ -143,6 +156,23 @@
                                 </div>
 
                                 <div class="flex items-center gap-3">
+                                    @if($team->allowances_enabled)
+                                        @php
+                                            $memberAllows = (bool) \Illuminate\Support\Facades\DB::table('team_user')
+                                                ->where('team_id', $team->id)
+                                                ->where('user_id', $user->id)
+                                                ->value('allow_allowances');
+                                        @endphp
+                                        <form method="POST" action="{{ route('teams.members.allowances', [$team, $user]) }}" class="inline-flex items-center">
+                                            @csrf
+                                            @method('PATCH')
+                                            <label class="inline-flex items-center gap-1.5 cursor-pointer px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-xs font-semibold text-teal-800" title="Permitir Dietas y Desplazamientos a este miembro">
+                                                <input type="hidden" name="allow_allowances" value="0">
+                                                <input type="checkbox" name="allow_allowances" value="1" onchange="this.form.submit()" class="rounded text-teal-600 focus:ring-teal-500" {{ $memberAllows ? 'checked' : '' }}>
+                                                <span>💼 Dietas</span>
+                                            </label>
+                                        </form>
+                                    @endif
                                     <!-- Role Selector -->
                                     <form method="POST" action="{{ route('admin.teams.update-member-role', [$team, $user]) }}" class="flex items-center gap-2">
                                         @csrf

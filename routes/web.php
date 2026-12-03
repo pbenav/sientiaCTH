@@ -82,6 +82,30 @@ Route::middleware([
     Route::get('/informes', ReportsComponent::class)->name('reports');
     Route::get('/informes/preview', [App\Http\Controllers\ReportsController::class, 'preview'])->name('reports.preview');
     Route::get('/informes/export', [App\Http\Controllers\ReportsController::class, 'export'])->name('reports.export');
+
+    // Dietas y Desplazamientos (PDF oficial, tickets/adjuntos, estados, informes y configuración por usuario)
+    Route::get('/dietas', [App\Http\Controllers\TravelAllowanceController::class, 'index'])->name('allowances.index');
+    Route::get('/dietas/crear', [App\Http\Controllers\TravelAllowanceController::class, 'create'])->name('allowances.create');
+    Route::post('/dietas', [App\Http\Controllers\TravelAllowanceController::class, 'store'])->name('allowances.store');
+    Route::get('/dietas/informes/pdf', [App\Http\Controllers\TravelAllowanceController::class, 'exportReportPdf'])->name('allowances.reports.pdf');
+    Route::get('/dietas/informes/csv', [App\Http\Controllers\TravelAllowanceController::class, 'exportReportCsv'])->name('allowances.reports.csv');
+    Route::post('/dietas/lote/pdf', [App\Http\Controllers\TravelAllowanceController::class, 'batchPdf'])->name('allowances.batch.pdf');
+    Route::post('/dietas/lote/csv', [App\Http\Controllers\TravelAllowanceController::class, 'batchCsv'])->name('allowances.batch.csv');
+    Route::post('/dietas/lote/estado', [App\Http\Controllers\TravelAllowanceController::class, 'batchStatus'])->name('allowances.batch.status');
+    Route::put('/dietas/configuracion', [App\Http\Controllers\TravelAllowanceController::class, 'updateSettings'])->name('allowances.settings.update');
+    Route::post('/dietas/calcular-distancia', [App\Http\Controllers\TravelAllowanceController::class, 'calculateDistance'])->name('allowances.calculate-distance');
+    Route::patch('/teams/{team}/members/{member}/allowances', [App\Http\Controllers\TravelAllowanceController::class, 'updateMemberPermission'])->name('teams.members.allowances');
+    Route::patch('/teams/{team}/members-allowances-bulk', [App\Http\Controllers\TravelAllowanceController::class, 'updateAllMembersPermission'])->name('teams.members.allowances.bulk');
+    Route::get('/dietas/{allowance}', [App\Http\Controllers\TravelAllowanceController::class, 'show'])->name('allowances.show');
+    Route::get('/dietas/{allowance}/editar', [App\Http\Controllers\TravelAllowanceController::class, 'edit'])->name('allowances.edit');
+    Route::put('/dietas/{allowance}', [App\Http\Controllers\TravelAllowanceController::class, 'update'])->name('allowances.update');
+    Route::delete('/dietas/{allowance}', [App\Http\Controllers\TravelAllowanceController::class, 'destroy'])->name('allowances.destroy');
+    Route::patch('/dietas/{allowance}/estado', [App\Http\Controllers\TravelAllowanceController::class, 'updateStatus'])->name('allowances.status');
+    Route::get('/dietas/{allowance}/pdf', [App\Http\Controllers\TravelAllowanceController::class, 'pdf'])->name('allowances.pdf');
+    Route::post('/dietas/{allowance}/adjuntos', [App\Http\Controllers\TravelAllowanceController::class, 'uploadAttachment'])->name('allowances.attachments.upload');
+    Route::get('/dietas/{allowance}/adjuntos/{attachment}/ver', [App\Http\Controllers\TravelAllowanceController::class, 'viewAttachment'])->name('allowances.attachments.view');
+    Route::get('/dietas/{allowance}/adjuntos/{attachment}/descargar', [App\Http\Controllers\TravelAllowanceController::class, 'downloadAttachment'])->name('allowances.attachments.download');
+    Route::delete('/dietas/{allowance}/adjuntos/{attachment}', [App\Http\Controllers\TravelAllowanceController::class, 'deleteAttachment'])->name('allowances.attachments.destroy');
     
     // Messages - Team messages
     Route::get('/mensajes', function () {

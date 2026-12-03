@@ -89,7 +89,10 @@ class TeamController extends Controller
             'name' => 'required|string|max:255',
             'personal_team' => 'boolean',
             'event_retention_months' => 'nullable|integer|min:1|max:120',
+            'allowances_enabled' => 'nullable|boolean',
         ]);
+
+        $validated['allowances_enabled'] = $request->boolean('allowances_enabled');
 
         $team->update($validated);
 

@@ -118,6 +118,7 @@ class Team extends JetstreamTeam
         'force_max_workday_duration' => 'boolean',
         'max_workday_duration_minutes' => 'integer',
         'allow_personal_days' => 'boolean',
+        'allowances_enabled' => 'boolean',
     ];
 
     /**
@@ -141,6 +142,7 @@ class Team extends JetstreamTeam
         'force_max_workday_duration',
         'max_workday_duration_minutes',
         'allow_personal_days',
+        'allowances_enabled',
     ];
 
     /**

@@ -46,6 +46,11 @@
                     <x-nav-link href="{{ route('reports') }}" :active="request()->routeIs('reports')">
                         {{ __('Reports') }}
                     </x-nav-link>
+                    @if(Auth::user()->hasAllowancesEnabledForCurrentTeam())
+                    <x-nav-link href="{{ route('allowances.index') }}" :active="request()->routeIs('allowances.*')">
+                        {{ __('Dietas') }}
+                    </x-nav-link>
+                    @endif
                     @can('update', Auth::user()->currentTeam)
                         <x-nav-link href="{{ route('announcements') }}" :active="request()->routeIs('announcements')">
                             {{ __('Announcements') }}
@@ -359,6 +364,11 @@
                         <x-responsive-nav-link href="{{ route('reports') }}" :active="request()->routeIs('reports')">
                             {{ __('Reports') }}
                         </x-responsive-nav-link>
+                        @if(Auth::user()->hasAllowancesEnabledForCurrentTeam())
+                        <x-responsive-nav-link href="{{ route('allowances.index') }}" :active="request()->routeIs('allowances.*')">
+                            {{ __('Dietas y desplazamientos') }}
+                        </x-responsive-nav-link>
+                        @endif
                         @if (Auth::user()->is_admin || Auth::user()->isTeamAdmin() || Auth::user()->isInspector())
                             <x-responsive-nav-link href="{{ route('audit.index') }}" :active="request()->routeIs('audit.index')">
                                 {{ __('Audit Log') }}

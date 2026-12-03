@@ -231,6 +231,23 @@
 
                 <!-- Team Member List -->
                 <x-slot name="content">
+                    @if(($team->allowances_enabled ?? false) && Gate::check('addTeamMember', $team))
+                        <div class="mb-4 pb-3 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-teal-800">💼 Permisos granulares de Dietas y Desplazamientos</span>
+                            <div class="flex items-center gap-2">
+                                <form method="POST" action="{{ route('teams.members.allowances.bulk', $team) }}" class="inline">
+                                    @csrf @method('PATCH')
+                                    <input type="hidden" name="allow" value="1">
+                                    <button type="submit" class="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-xs font-bold">+ Dietas a todos</button>
+                                </form>
+                                <form method="POST" action="{{ route('teams.members.allowances.bulk', $team) }}" class="inline">
+                                    @csrf @method('PATCH')
+                                    <input type="hidden" name="allow" value="0">
+                                    <button type="submit" class="px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-600 border border-gray-200 text-xs font-bold">Revocar a todos</button>
+                                </form>
+                            </div>
+                        </div>
+                    @endif
                     <div class="space-y-6">
                         @foreach ($team->users->sortBy(function ($u) {
         return strtolower($u->full_name);
@@ -243,6 +260,22 @@
                                 </div>
 
                                 <div class="flex items-center">
+                                    @if(($team->allowances_enabled ?? false) && Gate::check('addTeamMember', $team))
+                                        @php
+                                            $memberAllows = (bool) \Illuminate\Support\Facades\DB::table('team_user')
+                                                ->where('team_id', $team->id)
+                                                ->where('user_id', $user->id)
+                                                ->value('allow_allowances');
+                                        @endphp
+                                        <form method="POST" action="{{ route('teams.members.allowances', [$team, $user]) }}" class="mr-3 inline-flex items-center">
+                                            @csrf @method('PATCH')
+                                            <label class="inline-flex items-center gap-1.5 cursor-pointer px-2 py-1 rounded-lg bg-teal-50 border border-teal-200 text-xs font-semibold text-teal-800" title="Permitir Dietas y Desplazamientos">
+                                                <input type="hidden" name="allow_allowances" value="0">
+                                                <input type="checkbox" name="allow_allowances" value="1" onchange="this.form.submit()" class="rounded text-teal-600 focus:ring-teal-500" {{ $memberAllows ? 'checked' : '' }}>
+                                                <span>💼 Dietas</span>
+                                            </label>
+                                        </form>
+                                    @endif
                                     <!-- Manage Team Member Role -->
                                     @php
                                         static $customRolesCache = [];

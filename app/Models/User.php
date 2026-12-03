@@ -636,4 +636,31 @@ class User extends Authenticatable
     {
         return $this->hasMany(UserNonComputablePeriod::class);
     }
+
+    /**
+     * Comprueba autorización granular de 2 niveles para Dietas y Desplazamientos:
+     * 1) El administrador global habilitó el módulo para el equipo (teams.allowances_enabled)
+     * 2) El coordinador/owner habilitó el módulo para el usuario (team_user.allow_allowances)
+     */
+    public function hasAllowancesEnabledForTeam(?Team $team): bool
+    {
+        if (!$team || !(bool) ($team->allowances_enabled ?? false)) {
+            return false;
+        }
+
+        // En Jetstream el propietario del equipo puede no estar en team_user; si el equipo está habilitado, el propietario tiene acceso
+        if ((int) $team->user_id === (int) $this->id) {
+            return true;
+        }
+
+        return (bool) \Illuminate\Support\Facades\DB::table('team_user')
+            ->where('team_id', $team->id)
+            ->where('user_id', $this->id)
+            ->value('allow_allowances');
+    }
+
+    public function hasAllowancesEnabledForCurrentTeam(): bool
+    {
+        return $this->hasAllowancesEnabledForTeam($this->currentTeam);
+    }
 }

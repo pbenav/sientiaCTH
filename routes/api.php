@@ -91,5 +91,7 @@ Route::prefix('v1')->middleware('throttle:60,1')->group(function () {
 
 // S2S Integration (MTX <-> CTH)
 Route::post('/s2s/sync-workday', [\App\Http\Controllers\Api\S2SIntegrationController::class, 'syncWorkday']);
+Route::post('/s2s/sync-allowance', [\App\Http\Controllers\Api\S2SAllowanceSyncController::class, 'syncAllowance']);
+Route::post('/s2s/sync-allowance-settings', [\App\Http\Controllers\Api\S2SAllowanceSyncController::class, 'syncSettings']);
 
     // NOTE: worker endpoint moved into /v1/mobile group above to avoid duplicate/ambiguous endpoints
