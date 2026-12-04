@@ -15,11 +15,14 @@
         $fmt = fn($v) => number_format((float) $v, 2, ',', '.') . ' €';
         $statusLabels = \App\Models\TravelAllowance::STATUS_LABELS;
         $selectableMap = $allowances->mapWithKeys(fn($a) => [$a->id => (float) $a->total_amount])->all();
+        $canSyncMtx = !empty(config('services.mtx.url'))
+            && (!empty(config('services.mtx.secret')) || auth()->user()->meta()->where('meta_key', 'mtx_s2s_secret')->exists());
     @endphp
 
     <div class="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 pb-28"
          x-data="{
             showSettings: window.location.hash === '#config-entidad',
+            syncingMtx: false,
             selectedIds: [],
             amountsMap: @js($selectableMap),
             allIds: @js(array_keys($selectableMap)),
@@ -66,6 +69,11 @@
                 {{ session('success') }}
             </div>
         @endif
+        @if(session('error'))
+            <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm font-semibold">
+                {{ session('error') }}
+            </div>
+        @endif
 
         <!-- FILTROS Y EXPORTACIÓN -->
         <div class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-4">
@@ -109,10 +117,24 @@
             </form>
 
             <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100">
-                <button type="button" @click="showSettings = !showSettings" id="config-entidad"
-                        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">
-                    🏛️ Mi Entidad, Escudo y Tarifas <span x-text="showSettings ? '▲' : '▼'"></span>
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" @click="showSettings = !showSettings" id="config-entidad"
+                            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">
+                        🏛️ Mi Entidad, Escudo y Tarifas <span x-text="showSettings ? '▲' : '▼'"></span>
+                    </button>
+                    @if($canSyncMtx)
+                        <form method="POST" action="{{ route('allowances.sync.mtx') }}"
+                              @submit="syncingMtx = true" class="inline">
+                            @csrf
+                            <button type="submit" :disabled="syncingMtx"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 transition disabled:opacity-50"
+                                    title="Enviar todas tus dietas existentes de este equipo y tu configuración personal a sientiaMTX (sin duplicar)">
+                                <span x-show="!syncingMtx">🔄 Sincronizar con MTX</span>
+                                <span x-show="syncingMtx" x-cloak>⏳ Sincronizando con MTX...</span>
+                            </button>
+                        </form>
+                    @endif
+                </div>
                 <div class="flex flex-wrap gap-2">
                     <a href="{{ route('allowances.reports.pdf', $filters) }}" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm">
                         📄 Exportar Informe PDF
@@ -379,6 +401,15 @@
                             title="Exportar dietas seleccionadas en JSON (incluye adjuntos marcados, compatible con MTX)">
                         📦 JSON
                     </button>
+                    @if($canSyncMtx)
+                        <button type="button"
+                                @click="syncingMtx = true; submitBatch('{{ route('allowances.sync.mtx') }}', {}, false)"
+                                :disabled="syncingMtx"
+                                class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold disabled:opacity-50"
+                                title="Sincronizar las dietas seleccionadas con sientiaMTX">
+                            🔄 Sync MTX
+                        </button>
+                    @endif
                     <button type="button"
                             @click="submitBatch('{{ route('allowances.batch.status') }}', { status: 'submitted' }, false)"
                             class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold">

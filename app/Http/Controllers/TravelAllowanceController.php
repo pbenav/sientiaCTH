@@ -1041,6 +1041,92 @@ class TravelAllowanceController extends Controller
     }
 
     /**
+     * Sincronización manual inmediata (síncrona) de dietas existentes y configuración personal con sientiaMTX.
+     * Si recibe ids[], sincroniza solo las seleccionadas; si no, sincroniza todas las dietas del usuario en su equipo actual.
+     */
+    public function syncWithMtx(Request $request)
+    {
+        $user = auth()->user();
+        $team = $user->currentTeam;
+        if (!$team) abort(403);
+        $this->ensureAllowancesEnabled($user, $team);
+
+        $userSecret = $user->meta()->where('meta_key', 'mtx_s2s_secret')->value('meta_value');
+        $apiUrl = rtrim((string) config('services.mtx.url'), '/');
+        $secret = $userSecret ?: config('services.mtx.secret');
+
+        if (!$apiUrl || !$secret) {
+            return back()->with('error', 'La integración S2S con sientiaMTX no está configurada para tu cuenta (falta URL o secreto S2S).');
+        }
+
+        @set_time_limit(180);
+
+        $ids = collect($request->input('ids', []))
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $isAdmin = $this->isTeamAdmin($user, $team);
+        $query = TravelAllowance::where('team_id', $team->id);
+
+        if (!empty($ids)) {
+            $query->whereIn('id', $ids);
+            if (!$isAdmin) {
+                $query->where('user_id', $user->id);
+            }
+        } else {
+            $query->where('user_id', $user->id);
+        }
+
+        $allowances = $query->orderBy('id')->get();
+
+        $settingsSynced = false;
+        if (class_exists(\App\Jobs\SyncAllowanceSettingsWithMtx::class)) {
+            $settingsRes = (new \App\Jobs\SyncAllowanceSettingsWithMtx($user->id))->execute();
+            $settingsSynced = !empty($settingsRes['ok']);
+        }
+
+        if ($allowances->isEmpty()) {
+            if ($settingsSynced) {
+                return back()->with('success', 'Configuración de entidad y tarifas sincronizada con MTX. No había dietas pendientes de sincronizar en este equipo.');
+            }
+            return back()->with('success', 'No se encontraron dietas para sincronizar con MTX en este equipo.');
+        }
+
+        $synced = 0;
+        $skipped = 0;
+        $failed = 0;
+        $firstError = null;
+
+        foreach ($allowances as $allowance) {
+            $res = (new \App\Jobs\SyncAllowanceWithMtx($allowance->id))->execute();
+            if (!empty($res['ok'])) {
+                $synced++;
+            } elseif (!empty($res['skipped'])) {
+                $skipped++;
+                $firstError = $firstError ?: ($res['error'] ?? null);
+            } else {
+                $failed++;
+                $firstError = $firstError ?: ($res['error'] ?? null);
+            }
+        }
+
+        if ($failed === 0 && $synced > 0) {
+            $extra = $settingsSynced ? ' junto con tu configuración de entidad y tarifas' : '';
+            $skipTxt = $skipped > 0 ? " ({$skipped} omitida(s))" : '';
+            return back()->with('success', "✅ Sincronizadas {$synced} dieta(s) con MTX{$extra}.{$skipTxt}");
+        }
+
+        if ($synced > 0) {
+            return back()->with('error', "Sincronización parcial con MTX: {$synced} enviada(s), {$failed} con error" . ($firstError ? " ({$firstError})" : '') . '.');
+        }
+
+        return back()->with('error', "No se pudo sincronizar ninguna dieta con MTX" . ($firstError ? ": {$firstError}" : '.'));
+    }
+
+    /**
      * Nivel 2 (Coordinador / Admin de equipo): autoriza o revoca el módulo de Dietas a un miembro concreto.
      */
     public function updateMemberPermission(Request $request, \App\Models\Team $team, \App\Models\User $member)

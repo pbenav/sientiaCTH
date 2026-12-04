@@ -37,17 +37,31 @@ class SyncAllowanceWithMtx implements ShouldQueue
 
     public function handle(): void
     {
+        $this->execute();
+    }
+
+    /**
+     * Ejecuta la sincronización y devuelve un resultado estructurado para uso síncrono (botón manual).
+     *
+     * @return array{ok: bool, skipped: bool, status: ?int, error: ?string}
+     */
+    public function execute(): array
+    {
         if (self::$suppressOutbound) {
-            return;
+            return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'Outbound suppressed'];
         }
 
         $allowance = $this->allowanceId ? TravelAllowance::with(['user', 'attachments', 'team'])->find($this->allowanceId) : null;
 
         if ($this->action === 'upsert') {
             if (!$allowance) {
-                return;
+                return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'Dieta no encontrada'];
             }
             $user = $allowance->user;
+            if (!$allowance->uuid) {
+                $allowance->uuid = (string) \Illuminate\Support\Str::uuid();
+                $allowance->saveQuietly();
+            }
             $uuid = $allowance->uuid;
         } else {
             $user = $this->userEmail ? User::where('email', $this->userEmail)->first() : null;
@@ -55,7 +69,7 @@ class SyncAllowanceWithMtx implements ShouldQueue
         }
 
         if (!$user || !$uuid) {
-            return;
+            return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'Usuario o UUID ausente.'];
         }
 
         $userSecret = $user->meta()->where('meta_key', 'mtx_s2s_secret')->value('meta_value');
@@ -63,7 +77,7 @@ class SyncAllowanceWithMtx implements ShouldQueue
         $secret = $userSecret ?: config('services.mtx.secret');
 
         if (!$apiUrl || !$secret) {
-            return;
+            return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'Falta configurar la URL o el secreto S2S de MTX.'];
         }
 
         $payload = [
@@ -137,24 +151,37 @@ class SyncAllowanceWithMtx implements ShouldQueue
         }
 
         try {
-            $response = Http::timeout(15)
+            $response = Http::timeout(20)
                 ->withHeaders(['X-S2S-Secret' => $secret])
                 ->withToken($secret)
                 ->acceptJson()
                 ->post($apiUrl . '/api/s2s/sync-allowance', $payload);
 
-            if ($response->successful() && $allowance) {
-                $allowance->synced_at = now();
-                $allowance->saveQuietly();
-            } elseif (!$response->successful() && $response->status() !== 404) {
+            if ($response->successful()) {
+                if ($allowance) {
+                    $allowance->synced_at = now();
+                    $allowance->saveQuietly();
+                }
+                return ['ok' => true, 'skipped' => false, 'status' => $response->status(), 'error' => null];
+            }
+
+            $bodyMsg = $response->json('message') ?: mb_substr(trim($response->body()), 0, 180);
+            if ($response->status() !== 404) {
                 Log::warning('SyncAllowanceWithMtx failed', [
                     'uuid'   => $uuid,
                     'status' => $response->status(),
                     'body'   => $response->body(),
                 ]);
             }
+            return [
+                'ok' => false,
+                'skipped' => false,
+                'status' => $response->status(),
+                'error' => 'HTTP ' . $response->status() . ($bodyMsg ? " ({$bodyMsg})" : ''),
+            ];
         } catch (\Throwable $e) {
             Log::error('SyncAllowanceWithMtx exception: ' . $e->getMessage(), ['uuid' => $uuid]);
+            return ['ok' => false, 'skipped' => false, 'status' => null, 'error' => $e->getMessage()];
         }
     }
 }

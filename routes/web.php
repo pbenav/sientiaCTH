@@ -93,6 +93,7 @@ Route::middleware([
     Route::post('/dietas/lote/csv', [App\Http\Controllers\TravelAllowanceController::class, 'batchCsv'])->name('allowances.batch.csv');
     Route::post('/dietas/lote/json', [App\Http\Controllers\TravelAllowanceController::class, 'batchJson'])->name('allowances.batch.json');
     Route::post('/dietas/lote/estado', [App\Http\Controllers\TravelAllowanceController::class, 'batchStatus'])->name('allowances.batch.status');
+    Route::post('/dietas/sincronizar-mtx', [App\Http\Controllers\TravelAllowanceController::class, 'syncWithMtx'])->name('allowances.sync.mtx');
     Route::put('/dietas/configuracion', [App\Http\Controllers\TravelAllowanceController::class, 'updateSettings'])->name('allowances.settings.update');
     Route::post('/dietas/calcular-distancia', [App\Http\Controllers\TravelAllowanceController::class, 'calculateDistance'])->name('allowances.calculate-distance');
     Route::patch('/teams/{team}/members/{member}/allowances', [App\Http\Controllers\TravelAllowanceController::class, 'updateMemberPermission'])->name('teams.members.allowances');
