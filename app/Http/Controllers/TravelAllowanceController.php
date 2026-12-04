@@ -1050,19 +1050,33 @@ class TravelAllowanceController extends Controller
             abort(403);
         }
         if (!(bool) $team->allowances_enabled) {
-            return back()->with('error', 'El administrador global debe activar primero el módulo de Dietas para este equipo.');
+            $msg = 'El administrador global debe activar primero el módulo de Dietas para este equipo.';
+            return $request->expectsJson()
+                ? response()->json(['ok' => false, 'message' => $msg], 422)
+                : back()->with('error', $msg);
         }
 
+        $allow = $request->boolean('allow_allowances');
         \Illuminate\Support\Facades\DB::table('team_user')
             ->where('team_id', $team->id)
             ->where('user_id', $member->id)
-            ->update(['allow_allowances' => $request->boolean('allow_allowances')]);
+            ->update(['allow_allowances' => $allow]);
 
-        return back()->with('success', 'Permiso de Dietas y Desplazamientos actualizado para ' . $member->name . '.');
+        $msg = 'Permiso de Dietas y Desplazamientos actualizado para ' . $member->name . '.';
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'user_id' => (int) $member->id,
+                'allow_allowances' => $allow,
+                'message' => $msg,
+            ]);
+        }
+
+        return back()->with('success', $msg);
     }
 
     /**
-     * Nivel 2 (Coordinador / Admin de equipo): habilita o revoca Dietas para todos los miembros del equipo.
+     * Nivel 2 (Coordinador / Admin de equipo): habilita o revoca Dietas en lote (todos o selección múltiple).
      */
     public function updateAllMembersPermission(Request $request, \App\Models\Team $team)
     {
@@ -1071,7 +1085,58 @@ class TravelAllowanceController extends Controller
             abort(403);
         }
         if (!(bool) $team->allowances_enabled) {
-            return back()->with('error', 'El administrador global debe activar primero el módulo de Dietas para este equipo.');
+            $msg = 'El administrador global debe activar primero el módulo de Dietas para este equipo.';
+            return $request->expectsJson()
+                ? response()->json(['ok' => false, 'message' => $msg], 422)
+                : back()->with('error', $msg);
+        }
+
+        if ($request->input('mode') === 'sync' || $request->has('allowed_user_ids')) {
+            $validated = $request->validate([
+                'allowed_user_ids' => 'nullable|array',
+                'allowed_user_ids.*' => 'integer',
+            ]);
+
+            $allowedIds = collect($validated['allowed_user_ids'] ?? [])
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            \Illuminate\Support\Facades\DB::transaction(function () use ($team, $allowedIds) {
+                \Illuminate\Support\Facades\DB::table('team_user')
+                    ->where('team_id', $team->id)
+                    ->update(['allow_allowances' => false]);
+
+                if (!empty($allowedIds)) {
+                    \Illuminate\Support\Facades\DB::table('team_user')
+                        ->where('team_id', $team->id)
+                        ->whereIn('user_id', $allowedIds)
+                        ->update(['allow_allowances' => true]);
+                }
+            });
+
+            $actualAllowedIds = \Illuminate\Support\Facades\DB::table('team_user')
+                ->where('team_id', $team->id)
+                ->where('allow_allowances', true)
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all();
+
+            $count = count($actualAllowedIds);
+            $msg = "Permisos de Dietas actualizados: {$count} miembro(s) con acceso activo.";
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'ok' => true,
+                    'allowed_user_ids' => $actualAllowedIds,
+                    'count' => $count,
+                    'message' => $msg,
+                ]);
+            }
+
+            return back()->with('success', $msg);
         }
 
         $allow = $request->boolean('allow');
@@ -1079,7 +1144,29 @@ class TravelAllowanceController extends Controller
             ->where('team_id', $team->id)
             ->update(['allow_allowances' => $allow]);
 
-        return back()->with('success', $allow ? 'Dietas habilitadas para todos los miembros del equipo.' : 'Dietas revocadas para todos los miembros del equipo.');
+        $actualAllowedIds = $allow
+            ? \Illuminate\Support\Facades\DB::table('team_user')
+                ->where('team_id', $team->id)
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all()
+            : [];
+
+        $msg = $allow
+            ? 'Dietas habilitadas para todos los miembros del equipo.'
+            : 'Dietas revocadas para todos los miembros del equipo.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'allowed_user_ids' => $actualAllowedIds,
+                'count' => count($actualAllowedIds),
+                'message' => $msg,
+            ]);
+        }
+
+        return back()->with('success', $msg);
     }
 
     protected function storeFiles(TravelAllowance $allowance, array $files, string $category = 'attachment', ?string $receiptType = null, ?float $amount = null, ?string $label = null): void

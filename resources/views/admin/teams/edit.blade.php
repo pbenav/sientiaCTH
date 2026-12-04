@@ -144,6 +144,7 @@
                         </button>
                     </div>
 
+                    <x-allowances.member-permissions-wrapper :team="$team" :enabled="(bool) ($team->allowances_enabled ?? false)">
                     <div class="space-y-3">
                         @forelse($team->users as $user)
                             <div class="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
@@ -157,21 +158,7 @@
 
                                 <div class="flex items-center gap-3">
                                     @if($team->allowances_enabled)
-                                        @php
-                                            $memberAllows = (bool) \Illuminate\Support\Facades\DB::table('team_user')
-                                                ->where('team_id', $team->id)
-                                                ->where('user_id', $user->id)
-                                                ->value('allow_allowances');
-                                        @endphp
-                                        <form method="POST" action="{{ route('teams.members.allowances', [$team, $user]) }}" class="inline-flex items-center">
-                                            @csrf
-                                            @method('PATCH')
-                                            <label class="inline-flex items-center gap-1.5 cursor-pointer px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-xs font-semibold text-teal-800" title="Permitir Dietas y Desplazamientos a este miembro">
-                                                <input type="hidden" name="allow_allowances" value="0">
-                                                <input type="checkbox" name="allow_allowances" value="1" onchange="this.form.submit()" class="rounded text-teal-600 focus:ring-teal-500" {{ $memberAllows ? 'checked' : '' }}>
-                                                <span>💼 Dietas</span>
-                                            </label>
-                                        </form>
+                                        <x-allowances.member-permission-checkbox :user-id="$user->id" />
                                     @endif
                                     <!-- Role Selector -->
                                     <form method="POST" action="{{ route('admin.teams.update-member-role', [$team, $user]) }}" class="flex items-center gap-2">
@@ -213,6 +200,7 @@
                             <p class="text-gray-500 text-center py-4">{{ __('No team members yet.') }}</p>
                         @endforelse
                     </div>
+                    </x-allowances.member-permissions-wrapper>
                 </div>
             </div>
 
