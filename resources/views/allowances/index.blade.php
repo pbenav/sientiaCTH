@@ -20,9 +20,15 @@
     @endphp
 
     <div class="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 pb-28"
+         x-init="loadRecentExports()"
          x-data="{
             showSettings: window.location.hash === '#config-entidad',
             syncingMtx: false,
+            exporting: false,
+            exportJobs: [],
+            exportError: '',
+            downloadedUuids: {},
+            pollTimer: null,
             selectedIds: [],
             amountsMap: @js($selectableMap),
             allIds: @js(array_keys($selectableMap)),
@@ -40,6 +46,113 @@
                 return this.selectedIds.reduce((acc, id) => acc + Number(this.amountsMap[id] || 0), 0);
             },
             fmtEur(n) { return Number(n || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; },
+            fmtBytes(b) {
+                if (!b) return '';
+                if (b >= 1048576) return (b / 1048576).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' MB';
+                return Math.max(1, Math.round(b / 1024)) + ' KB';
+            },
+            triggerDownload(job) {
+                if (!job || !job.download_url || this.downloadedUuids[job.uuid]) return;
+                this.downloadedUuids[job.uuid] = true;
+                if (job.inline) {
+                    window.open(job.download_url, '_blank');
+                } else {
+                    const a = document.createElement('a');
+                    a.href = job.download_url;
+                    a.download = job.file_name || '';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                }
+            },
+            upsertExportJob(job) {
+                const idx = this.exportJobs.findIndex(j => j.uuid === job.uuid);
+                if (idx >= 0) this.exportJobs.splice(idx, 1, job);
+                else this.exportJobs.unshift(job);
+                if (this.exportJobs.length > 6) this.exportJobs = this.exportJobs.slice(0, 6);
+            },
+            async loadRecentExports() {
+                try {
+                    const res = await fetch('{{ route('exports.recent') }}', {
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && Array.isArray(data.jobs)) {
+                        this.exportJobs = data.jobs;
+                        data.jobs.forEach(j => { if (j.status === 'ready') this.downloadedUuids[j.uuid] = true; });
+                        this.ensurePolling();
+                    }
+                } catch (_) {}
+            },
+            ensurePolling() {
+                const hasActive = this.exportJobs.some(j => j.status === 'queued' || j.status === 'processing');
+                if (hasActive && !this.pollTimer) {
+                    this.pollTimer = setInterval(() => this.pollActiveExports(), 2500);
+                } else if (!hasActive && this.pollTimer) {
+                    clearInterval(this.pollTimer);
+                    this.pollTimer = null;
+                }
+            },
+            async pollActiveExports() {
+                const active = this.exportJobs.filter(j => j.status === 'queued' || j.status === 'processing');
+                if (active.length === 0) { this.ensurePolling(); return; }
+                for (const j of active) {
+                    try {
+                        const res = await fetch(j.status_url, {
+                            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data.job) {
+                            this.upsertExportJob(data.job);
+                            if (data.job.status === 'ready') {
+                                this.triggerDownload(data.job);
+                            }
+                        }
+                    } catch (_) {}
+                }
+                this.ensurePolling();
+            },
+            async requestAsyncExport(url, method = 'POST', payload = null) {
+                if (this.exporting) return;
+                this.exporting = true;
+                this.exportError = '';
+                try {
+                    const opts = {
+                        method,
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    };
+                    if (method === 'POST' && payload) {
+                        opts.headers['Content-Type'] = 'application/json';
+                        opts.body = JSON.stringify(payload);
+                    }
+                    const res = await fetch(url, opts);
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.ok) {
+                        throw new Error(data.message || 'No se pudo iniciar la exportación.');
+                    }
+                    if (data.job) {
+                        this.downloadedUuids[data.job.uuid] = false;
+                        this.upsertExportJob(data.job);
+                        if (data.job.status === 'ready') {
+                            this.triggerDownload(data.job);
+                        } else {
+                            this.ensurePolling();
+                        }
+                    }
+                } catch (e) {
+                    this.exportError = e.message || 'Error al solicitar la exportación.';
+                } finally {
+                    this.exporting = false;
+                }
+            },
+            requestBatchExport(url, extra = {}) {
+                if (this.selectedIds.length === 0) return;
+                this.requestAsyncExport(url, 'POST', Object.assign({ ids: [...this.selectedIds] }, extra));
+            },
             submitBatch(action, extra = {}, newTab = false) {
                 if (this.selectedIds.length === 0) return;
                 const form = document.createElement('form');
@@ -74,6 +187,47 @@
                 {{ session('error') }}
             </div>
         @endif
+
+        <!-- AVISOS Y COLA DE DESCARGAS EN SEGUNDO PLANO -->
+        <div x-show="exportError !== ''" x-transition x-cloak
+             class="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-sm font-semibold flex items-center justify-between gap-3">
+            <span x-text="exportError"></span>
+            <button type="button" @click="exportError = ''" class="text-xs underline">Cerrar</button>
+        </div>
+
+        <div x-show="exportJobs.length > 0" x-transition x-cloak
+             class="bg-white border border-sky-200 rounded-2xl p-4 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-sky-800">
+                    📥 Cola de descargas recientes (disponibles 24h)
+                </span>
+                <span class="text-xs text-gray-400">Generación protegida en segundo plano</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <template x-for="job in exportJobs" :key="job.uuid">
+                    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs"
+                         :class="{
+                            'bg-amber-50 border-amber-200 text-amber-800': job.status === 'queued' || job.status === 'processing',
+                            'bg-emerald-50 border-emerald-200 text-emerald-800': job.status === 'ready',
+                            'bg-red-50 border-red-200 text-red-700': job.status === 'failed'
+                         }">
+                        <span x-show="job.status === 'queued'">⏳ En cola:</span>
+                        <span x-show="job.status === 'processing'">⚙️ Generando:</span>
+                        <span x-show="job.status === 'ready'" x-text="job.cached ? '⚡ Caché:' : '✅'"></span>
+                        <span x-show="job.status === 'failed'">❌</span>
+                        <span class="font-bold" x-text="job.label"></span>
+                        <span x-show="job.file_size" class="text-[11px] opacity-75" x-text="'(' + fmtBytes(job.file_size) + ')'"></span>
+                        <a x-show="job.status === 'ready' && job.download_url"
+                           :href="job.download_url"
+                           :target="job.inline ? '_blank' : '_self'"
+                           class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">
+                            <span x-text="job.inline ? 'Abrir' : 'Descargar'"></span>
+                        </a>
+                        <span x-show="job.status === 'failed' && job.error_message" class="text-[11px]" x-text="job.error_message"></span>
+                    </div>
+                </template>
+            </div>
+        </div>
 
         <!-- FILTROS Y EXPORTACIÓN -->
         <div class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-4">
@@ -136,9 +290,11 @@
                     @endif
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <a href="{{ route('allowances.reports.pdf', $filters) }}" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm">
+                    <button type="button" :disabled="exporting"
+                            @click="requestAsyncExport('{{ route('allowances.reports.pdf', $filters) }}', 'GET')"
+                            class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm disabled:opacity-50">
                         📄 Exportar Informe PDF
-                    </a>
+                    </button>
                     <a href="{{ route('allowances.reports.csv', $filters) }}" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm">
                         📊 Exportar CSV / Excel
                     </a>
@@ -380,14 +536,14 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button"
-                            @click="submitBatch('{{ route('allowances.batch.pdf') }}', { include_summary: includeSummary ? 1 : 0, include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0, inline: 1 }, true)"
-                            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold">
+                    <button type="button" :disabled="exporting"
+                            @click="requestBatchExport('{{ route('allowances.batch.pdf') }}', { include_summary: includeSummary ? 1 : 0, include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0, inline: 1 })"
+                            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold disabled:opacity-50">
                         👁️ Vista previa
                     </button>
-                    <button type="button"
-                            @click="submitBatch('{{ route('allowances.batch.pdf') }}', { include_summary: includeSummary ? 1 : 0, include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0 }, false)"
-                            class="px-3.5 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-black">
+                    <button type="button" :disabled="exporting"
+                            @click="requestBatchExport('{{ route('allowances.batch.pdf') }}', { include_summary: includeSummary ? 1 : 0, include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0, inline: 0 })"
+                            class="px-3.5 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-black disabled:opacity-50">
                         🖨️ Imprimir / PDF Lote
                     </button>
                     <button type="button"
@@ -395,9 +551,9 @@
                             class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
                         📊 CSV
                     </button>
-                    <button type="button"
-                            @click="submitBatch('{{ route('allowances.batch.json') }}', { include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0 }, false)"
-                            class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold"
+                    <button type="button" :disabled="exporting"
+                            @click="requestBatchExport('{{ route('allowances.batch.json') }}', { include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0 })"
+                            class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold disabled:opacity-50"
                             title="Exportar dietas seleccionadas en JSON (incluye adjuntos marcados, compatible con MTX)">
                         📦 JSON
                     </button>

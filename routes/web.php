@@ -94,6 +94,9 @@ Route::middleware([
     Route::post('/dietas/lote/json', [App\Http\Controllers\TravelAllowanceController::class, 'batchJson'])->name('allowances.batch.json');
     Route::post('/dietas/lote/estado', [App\Http\Controllers\TravelAllowanceController::class, 'batchStatus'])->name('allowances.batch.status');
     Route::post('/dietas/sincronizar-mtx', [App\Http\Controllers\TravelAllowanceController::class, 'syncWithMtx'])->name('allowances.sync.mtx');
+    Route::get('/exports/recent', [App\Http\Controllers\ExportJobController::class, 'recent'])->name('exports.recent');
+    Route::get('/exports/{uuid}/status', [App\Http\Controllers\ExportJobController::class, 'status'])->name('exports.status');
+    Route::get('/exports/{uuid}/download', [App\Http\Controllers\ExportJobController::class, 'download'])->name('exports.download');
     Route::put('/dietas/configuracion', [App\Http\Controllers\TravelAllowanceController::class, 'updateSettings'])->name('allowances.settings.update');
     Route::post('/dietas/calcular-distancia', [App\Http\Controllers\TravelAllowanceController::class, 'calculateDistance'])->name('allowances.calculate-distance');
     Route::patch('/teams/{team}/members/{member}/allowances', [App\Http\Controllers\TravelAllowanceController::class, 'updateMemberPermission'])->name('teams.members.allowances');

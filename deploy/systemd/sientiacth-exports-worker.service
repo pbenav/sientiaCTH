@@ -1,0 +1,32 @@
+# Worker dedicado para generación de informes PDF y exportaciones JSON en sientiaCTH
+# Procesa 1 trabajo a la vez con baja prioridad de CPU/disco para no afectar a PHP-FPM.
+#
+# Instalación en Debian:
+#   sudo cp deploy/systemd/sientiacth-exports-worker.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now sientiacth-exports-worker
+#
+# Recuerda configurar en .env de producción:
+#   QUEUE_CONNECTION=database
+
+[Unit]
+Description=SientiaCTH Exports Queue Worker (low-priority PDF/JSON)
+After=network.target mariadb.service mysql.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/sientiaCTH
+ExecStart=/usr/bin/php /var/www/sientiaCTH/artisan queue:work --queue=exports --sleep=2 --tries=1 --timeout=180 --memory=256 --max-jobs=100
+Restart=always
+RestartSec=3
+Nice=15
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryMax=384M
+StandardOutput=append:/var/www/sientiaCTH/storage/logs/exports-worker.log
+StandardError=append:/var/www/sientiaCTH/storage/logs/exports-worker.log
+
+[Install]
+WantedBy=multi-user.target
