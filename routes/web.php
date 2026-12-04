@@ -91,6 +91,7 @@ Route::middleware([
     Route::get('/dietas/informes/csv', [App\Http\Controllers\TravelAllowanceController::class, 'exportReportCsv'])->name('allowances.reports.csv');
     Route::post('/dietas/lote/pdf', [App\Http\Controllers\TravelAllowanceController::class, 'batchPdf'])->name('allowances.batch.pdf');
     Route::post('/dietas/lote/csv', [App\Http\Controllers\TravelAllowanceController::class, 'batchCsv'])->name('allowances.batch.csv');
+    Route::post('/dietas/lote/json', [App\Http\Controllers\TravelAllowanceController::class, 'batchJson'])->name('allowances.batch.json');
     Route::post('/dietas/lote/estado', [App\Http\Controllers\TravelAllowanceController::class, 'batchStatus'])->name('allowances.batch.status');
     Route::put('/dietas/configuracion', [App\Http\Controllers\TravelAllowanceController::class, 'updateSettings'])->name('allowances.settings.update');
     Route::post('/dietas/calcular-distancia', [App\Http\Controllers\TravelAllowanceController::class, 'calculateDistance'])->name('allowances.calculate-distance');

@@ -4,41 +4,30 @@
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
                 💼 {{ $allowance->title }}
             </h2>
-            <div class="flex flex-wrap items-center gap-2"
-                 x-data="{
-                    incTickets: false,
-                    incAccreditations: false,
-                    baseUrl: @js(route('allowances.pdf', $allowance)),
-                    pdfUrl(inline) {
-                        const p = new URLSearchParams();
-                        if (inline) p.set('inline', '1');
-                        if (this.incTickets) p.set('include_tickets', '1');
-                        if (this.incAccreditations) p.set('include_accreditations', '1');
-                        const q = p.toString();
-                        return q ? (this.baseUrl + '?' + q) : this.baseUrl;
-                    }
-                 }">
+            <div class="flex flex-wrap items-center gap-2">
                 <a href="{{ route('allowances.index') }}" class="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-xs font-bold">← Volver</a>
                 <a href="{{ route('allowances.edit', $allowance) }}" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">✏️ Editar</a>
-                @if($receipts->count() > 0 || $accreditations->count() > 0)
-                    <div class="flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-xs font-bold">
-                        <span class="text-[10px] uppercase text-gray-400">Anexar:</span>
-                        @if($receipts->count() > 0)
-                            <label class="inline-flex items-center gap-1 cursor-pointer text-amber-800">
-                                <input type="checkbox" x-model="incTickets" class="rounded text-amber-600">
-                                <span>🧾 Tickets ({{ $receipts->count() }})</span>
-                            </label>
-                        @endif
-                        @if($accreditations->count() > 0)
-                            <label class="inline-flex items-center gap-1 cursor-pointer text-sky-800">
-                                <input type="checkbox" x-model="incAccreditations" class="rounded text-sky-600">
-                                <span>📜 Actas ({{ $accreditations->count() }})</span>
-                            </label>
-                        @endif
-                    </div>
-                @endif
-                <a :href="pdfUrl(true)" target="_blank" class="px-3 py-1.5 rounded-lg bg-white border text-gray-700 text-xs font-bold">👁️ Vista previa PDF</a>
-                <a :href="pdfUrl(false)" class="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold">📄 Descargar PDF Oficial</a>
+                <form method="GET" action="{{ route('allowances.pdf', $allowance) }}" class="flex flex-wrap items-center gap-2">
+                    @if($receipts->count() > 0 || $accreditations->count() > 0)
+                        <div class="flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-xs font-bold">
+                            <span class="text-[10px] uppercase text-gray-400">Anexar:</span>
+                            @if($receipts->count() > 0)
+                                <label class="inline-flex items-center gap-1 cursor-pointer text-amber-800">
+                                    <input type="checkbox" name="include_tickets" value="1" checked class="rounded text-amber-600">
+                                    <span>🧾 Tickets ({{ $receipts->count() }})</span>
+                                </label>
+                            @endif
+                            @if($accreditations->count() > 0)
+                                <label class="inline-flex items-center gap-1 cursor-pointer text-sky-800">
+                                    <input type="checkbox" name="include_accreditations" value="1" checked class="rounded text-sky-600">
+                                    <span>📜 Actas ({{ $accreditations->count() }})</span>
+                                </label>
+                            @endif
+                        </div>
+                    @endif
+                    <button type="submit" name="inline" value="1" formtarget="_blank" class="px-3 py-1.5 rounded-lg bg-white border text-gray-700 text-xs font-bold">👁️ Vista previa PDF</button>
+                    <button type="submit" class="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold">📄 Descargar PDF Oficial</button>
+                </form>
             </div>
         </div>
     </x-slot>

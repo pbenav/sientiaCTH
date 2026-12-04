@@ -438,15 +438,16 @@ class TravelAllowanceController extends Controller
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, [
-                'Fecha viaje', 'Asunto / Evento', 'Destino', 'Beneficiario', 'Entidad', 'Estado',
+                'Fecha viaje', 'Fecha fin', 'Asunto / Evento', 'Destino', 'Beneficiario', 'Entidad', 'Estado',
                 'Km', 'Vehículo propio (€)', 'Transporte público (€)', 'Otros desplaz. (€)', 'Total A (€)',
                 'Media dieta (€)', 'Dieta entera (€)', 'Pernoctar (€)', 'Total B (€)', 'TOTAL A+B (€)',
-                'Nº Tickets', 'Fecha presentación', 'Fecha cobro',
+                'Nº Tickets', 'Nº Acreditativos', 'Fecha presentación', 'Fecha cobro',
             ], ';');
 
             foreach ($allowances as $a) {
                 fputcsv($out, [
-                    $a->travel_date?->format('Y-m-d') ?? '',
+                    $a->travel_date?->format('d/m/Y') ?? '',
+                    $a->travel_end_date?->format('d/m/Y') ?? '',
                     $a->title,
                     $a->destination ?? '',
                     trim(($a->beneficiary_treatment ?? '') . ' ' . ($a->beneficiary_name ?? '')),
@@ -463,6 +464,7 @@ class TravelAllowanceController extends Controller
                     number_format((float) $a->total_b, 2, ',', ''),
                     number_format((float) $a->total_amount, 2, ',', ''),
                     $a->receipts->count(),
+                    $a->accreditations->count(),
                     $a->submitted_at?->format('d/m/Y') ?? '',
                     $a->paid_at?->format('d/m/Y') ?? '',
                 ], ';');
@@ -778,7 +780,7 @@ class TravelAllowanceController extends Controller
         ]);
 
         $isAdmin = $this->isTeamAdmin($user, $team);
-        $query = TravelAllowance::with(['user', 'receipts'])
+        $query = TravelAllowance::with(['user', 'receipts', 'accreditations'])
             ->where('team_id', $team->id)
             ->whereIn('id', $validated['ids']);
 
@@ -793,15 +795,16 @@ class TravelAllowanceController extends Controller
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, [
-                'Fecha viaje', 'Asunto / Evento', 'Destino', 'Beneficiario', 'Entidad', 'Estado',
+                'Fecha viaje', 'Fecha fin', 'Asunto / Evento', 'Destino', 'Beneficiario', 'Entidad', 'Estado',
                 'Km', 'Vehículo propio (€)', 'Transporte público (€)', 'Otros desplaz. (€)', 'Total A (€)',
                 'Media dieta (€)', 'Dieta entera (€)', 'Pernoctar (€)', 'Total B (€)', 'TOTAL A+B (€)',
-                'Nº Tickets', 'Fecha presentación', 'Fecha cobro',
+                'Nº Tickets', 'Nº Acreditativos', 'Fecha presentación', 'Fecha cobro',
             ], ';');
 
             foreach ($allowances as $a) {
                 fputcsv($out, [
-                    $a->travel_date?->format('Y-m-d') ?? '',
+                    $a->travel_date?->format('d/m/Y') ?? '',
+                    $a->travel_end_date?->format('d/m/Y') ?? '',
                     $a->title,
                     $a->destination ?? '',
                     trim(($a->beneficiary_treatment ?? '') . ' ' . ($a->beneficiary_name ?? '')),
@@ -818,12 +821,177 @@ class TravelAllowanceController extends Controller
                     number_format((float) $a->total_b, 2, ',', ''),
                     number_format((float) $a->total_amount, 2, ',', ''),
                     $a->receipts->count(),
+                    $a->accreditations->count(),
                     $a->submitted_at?->format('d/m/Y') ?? '',
                     $a->paid_at?->format('d/m/Y') ?? '',
                 ], ';');
             }
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Exporta las dietas seleccionadas en CTH a JSON compatible con sientia_activity_v2 / batch_v2 (incluye adjuntos).
+     */
+    public function batchJson(Request $request)
+    {
+        $user = auth()->user();
+        $team = $user->currentTeam;
+        if (!$team) abort(403);
+        $this->ensureAllowancesEnabled($user, $team);
+
+        $validated = $request->validate([
+            'ids'                    => 'required|array|min:1',
+            'ids.*'                  => 'integer',
+            'include_tickets'        => 'nullable|boolean',
+            'include_accreditations' => 'nullable|boolean',
+        ]);
+
+        $isAdmin = $this->isTeamAdmin($user, $team);
+        $query = TravelAllowance::with(['user', 'attachments'])
+            ->where('team_id', $team->id)
+            ->whereIn('id', $validated['ids']);
+
+        if (!$isAdmin) {
+            $query->where('user_id', $user->id);
+        }
+
+        $allowances = $query->orderBy('travel_date')->orderBy('id')->get();
+        if ($allowances->isEmpty()) {
+            return back()->with('error', 'No se seleccionaron dietas válidas para exportar.');
+        }
+
+        $includeTickets = $request->has('include_tickets') ? $request->boolean('include_tickets') : true;
+        $includeAccreditations = $request->has('include_accreditations') ? $request->boolean('include_accreditations') : true;
+
+        $exportedItems = [];
+        $totalBytes = 0;
+        $maxFileBytes = 10 * 1024 * 1024;
+        $maxTotalBytes = 20 * 1024 * 1024;
+
+        foreach ($allowances as $a) {
+            $sched = $a->travel_date ? $a->travel_date->copy()->setTime(9, 0) : null;
+            $due = $a->travel_end_date ? $a->travel_end_date->copy()->setTime(18, 0) : null;
+            if ($sched && preg_match_all('/\b(\d{1,2}):(\d{2})\b/', (string) ($a->travel_schedule ?? ''), $hm) && !empty($hm[0])) {
+                $sched->setTime(min(23, (int) $hm[1][0]), min(59, (int) $hm[2][0]));
+                if (count($hm[0]) >= 2) {
+                    $due = ($due ?? $sched->copy())->setTime(min(23, (int) $hm[1][1]), min(59, (int) $hm[2][1]));
+                }
+            }
+
+            $atts = [];
+            foreach ($a->attachments as $att) {
+                $cat = $att->category ?: 'attachment';
+                if ($cat === 'receipt' && !$includeTickets) continue;
+                if ($cat === 'accreditation' && !$includeAccreditations) continue;
+
+                $entry = [
+                    'uuid'         => $att->uuid,
+                    'file_name'    => $att->file_name,
+                    'mime_type'    => $att->mime_type,
+                    'file_size'    => (int) ($att->file_size ?? 0),
+                    'label'        => $att->label,
+                    'category'     => $cat,
+                    'receipt_type' => $att->receipt_type,
+                    'amount'       => $att->amount !== null ? (float) $att->amount : null,
+                    'sha256'       => $att->sha256,
+                    'disk'         => $att->disk,
+                ];
+
+                if ($att->file_path && Storage::disk($att->disk)->exists($att->file_path)) {
+                    $size = (int) Storage::disk($att->disk)->size($att->file_path);
+                    if ($size > 0 && $size <= $maxFileBytes && ($totalBytes + $size) <= $maxTotalBytes) {
+                        $raw = Storage::disk($att->disk)->get($att->file_path);
+                        $entry['content_base64'] = base64_encode($raw);
+                        $entry['sha256'] = $entry['sha256'] ?: hash('sha256', $raw);
+                        $totalBytes += $size;
+                    }
+                    $atts[] = $entry;
+                }
+            }
+
+            $item = [
+                '$schema'     => 'https://sientia.com/schemas/activity-v2.json',
+                'version'     => 'sientia_activity_v2',
+                'exported_at' => now()->toIso8601String(),
+                'core'        => [
+                    'type'           => 'allowance',
+                    'title'          => $a->title,
+                    'description'    => $a->description,
+                    'priority'       => 'medium',
+                    'urgency'        => 'medium',
+                    'visibility'     => 'private',
+                    'is_template'    => false,
+                    'status'         => ['value' => $a->status ?: 'pending'],
+                    'due_date'       => $due?->toIso8601String(),
+                    'scheduled_date' => $sched?->toIso8601String(),
+                    'skills'         => [],
+                    'tags'           => [],
+                ],
+                'specs' => [
+                    'destination'             => $a->destination,
+                    'travel_date'             => $a->travel_date?->format('Y-m-d'),
+                    'travel_end_date'         => $a->travel_end_date?->format('Y-m-d'),
+                    'travel_schedule'         => $a->travel_schedule,
+                    'issue_date'              => $a->issue_date?->format('Y-m-d'),
+                    'beneficiary_treatment'   => $a->beneficiary_treatment,
+                    'beneficiary_name'        => $a->beneficiary_name,
+                    'beneficiary_role'        => $a->beneficiary_role,
+                    'authorizer_treatment'    => $a->authorizer_treatment,
+                    'authorizer_name'         => $a->authorizer_name,
+                    'authorizer_role'         => $a->authorizer_role,
+                    'entity_name'             => $a->entity_name,
+                    'municipality'            => $a->municipality,
+                    'left_signature_label'    => $a->left_signature_label,
+                    'right_signature_label'   => $a->right_signature_label,
+                    'distance_km'             => (float) $a->distance_km,
+                    'km_rate'                 => (float) $a->km_rate,
+                    'vehicle_plate'           => $a->vehicle_plate,
+                    'own_vehicle_total'       => (float) $a->own_vehicle_total,
+                    'public_transport_amount' => (float) $a->public_transport_amount,
+                    'other_travel_amount'     => (float) $a->other_travel_amount,
+                    'total_a'                 => (float) $a->total_a,
+                    'has_allowance_right'     => (bool) $a->has_allowance_right,
+                    'half_diet_days'          => (float) $a->half_diet_days,
+                    'half_diet_rate'          => (float) $a->half_diet_rate,
+                    'half_diet_total'         => (float) $a->half_diet_total,
+                    'full_diet_days'          => (float) $a->full_diet_days,
+                    'full_diet_rate'          => (float) $a->full_diet_rate,
+                    'full_diet_total'         => (float) $a->full_diet_total,
+                    'overnight_days'          => (float) $a->overnight_days,
+                    'overnight_rate'          => (float) $a->overnight_rate,
+                    'overnight_total'         => (float) $a->overnight_total,
+                    'total_b'                 => (float) $a->total_b,
+                    'total_amount'            => (float) $a->total_amount,
+                    'submitted_at'            => $a->submitted_at?->toIso8601String(),
+                    'paid_at'                 => $a->paid_at?->toIso8601String(),
+                ],
+            ];
+
+            if (!empty($atts)) {
+                $item['attachments'] = $atts;
+            }
+            $exportedItems[] = $item;
+        }
+
+        if (count($exportedItems) === 1) {
+            $payload = $exportedItems[0];
+            $filename = 'dieta-' . Str::slug($allowances->first()->title) . '-' . date('Ymd-His') . '.json';
+        } else {
+            $payload = [
+                '$schema'     => 'https://sientia.com/schemas/activity-batch-v2.json',
+                'version'     => 'sientia_activity_batch_v2',
+                'exported_at' => now()->toIso8601String(),
+                'team_name'   => $team->name,
+                'count'       => count($exportedItems),
+                'activities'  => $exportedItems,
+            ];
+            $filename = 'dietas-lote-' . count($exportedItems) . '-' . date('Ymd-His') . '.json';
+        }
+
+        return response()->streamDownload(function () use ($payload) {
+            echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        }, $filename, ['Content-Type' => 'application/json; charset=UTF-8']);
     }
 
     /**

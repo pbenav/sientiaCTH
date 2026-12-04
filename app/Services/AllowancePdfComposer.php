@@ -14,7 +14,7 @@ use Symfony\Component\Process\Process;
 /**
  * Compone un único documento PDF a partir de un PDF base (Justificación de Dieta o Dossier)
  * añadiendo opcionalmente anexos ordenados de:
- *  - Tickets y justificantes de gasto (imágenes y archivos PDF completos)
+ *  - Tickets y justificantes de gasto (imágenes optimizadas y archivos PDF completos)
  *  - Documentos acreditativos: actas, certificados, títulos/diplomas (imágenes y archivos PDF completos)
  */
 class AllowancePdfComposer
@@ -72,14 +72,16 @@ class AllowancePdfComposer
                     }
 
                     if (!empty($item['is_image'])) {
+                        $absPath = Storage::disk($disk)->path($path);
                         $raw = Storage::disk($disk)->get($path);
                         $mime = $item['mime_type'] ?: 'image/jpeg';
+                        [$optBytes, $optMime] = $this->optimizeImageForPdf($raw, $mime, $absPath);
                         $imageItems[] = [
                             'allowance_title' => $item['allowance_title'] ?? '',
                             'label'           => $item['label'] ?? 'Adjunto',
                             'type_label'      => $item['type_label'] ?? null,
                             'amount'          => $item['amount'] ?? null,
-                            'data_uri'        => 'data:' . $mime . ';base64,' . base64_encode($raw),
+                            'data_uri'        => 'data:' . $optMime . ';base64,' . base64_encode($optBytes),
                         ];
                     } elseif (!empty($item['is_pdf'])) {
                         $pdfItems[] = [
@@ -143,10 +145,70 @@ class AllowancePdfComposer
                 return (string) file_get_contents($mergedPath);
             }
 
+            Log::error('AllowancePdfComposer (CTH): no se pudieron fusionar los PDFs con ningún motor disponible.');
             return $basePdfBytes;
         } finally {
             $this->cleanupDir($tmpDir);
         }
+    }
+
+    protected function optimizeImageForPdf(string $rawBytes, string $mime, ?string $absPath = null): array
+    {
+        if (!function_exists('imagecreatefromstring')) {
+            return [$rawBytes, $mime];
+        }
+
+        if (strlen($rawBytes) < 250000 && !str_contains(strtolower($mime), 'jpeg') && !str_contains(strtolower($mime), 'jpg')) {
+            return [$rawBytes, $mime];
+        }
+
+        try {
+            $img = @imagecreatefromstring($rawBytes);
+            if (!$img) {
+                return [$rawBytes, $mime];
+            }
+
+            if ($absPath && is_readable($absPath) && function_exists('exif_read_data') && str_contains(strtolower($mime), 'jp')) {
+                $exif = @exif_read_data($absPath);
+                $orientation = (int) ($exif['Orientation'] ?? 1);
+                if ($orientation === 3) {
+                    $img = imagerotate($img, 180, 0);
+                } elseif ($orientation === 6) {
+                    $img = imagerotate($img, -90, 0);
+                } elseif ($orientation === 8) {
+                    $img = imagerotate($img, 90, 0);
+                }
+            }
+
+            $w = imagesx($img);
+            $h = imagesy($img);
+            $maxDim = 1500;
+
+            if ($w > $maxDim || $h > $maxDim) {
+                $ratio = min($maxDim / max(1, $w), $maxDim / max(1, $h));
+                $newW = max(1, (int) round($w * $ratio));
+                $newH = max(1, (int) round($h * $ratio));
+                $resized = imagecreatetruecolor($newW, $newH);
+                $white = imagecolorallocate($resized, 255, 255, 255);
+                imagefilledrectangle($resized, 0, 0, $newW, $newH, $white);
+                imagecopyresampled($resized, $img, 0, 0, 0, 0, $newW, $newH, $w, $h);
+                imagedestroy($img);
+                $img = $resized;
+            }
+
+            ob_start();
+            imagejpeg($img, null, 80);
+            $jpegBytes = ob_get_clean();
+            imagedestroy($img);
+
+            if (is_string($jpegBytes) && strlen($jpegBytes) > 0) {
+                return [$jpegBytes, 'image/jpeg'];
+            }
+        } catch (\Throwable $e) {
+            Log::debug('AllowancePdfComposer (CTH): optimizeImageForPdf fallback: ' . $e->getMessage());
+        }
+
+        return [$rawBytes, $mime];
     }
 
     protected function isMergeablePdf(string $filePath): bool
@@ -156,11 +218,16 @@ class AllowancePdfComposer
             return false;
         }
 
-        if ($this->commandExists('qpdf')) {
-            $check = new Process(['qpdf', '--check', $filePath]);
-            $check->setTimeout(10);
-            $check->run();
-            return in_array($check->getExitCode(), [0, 3], true);
+        $qpdf = $this->findBinary('qpdf');
+        if ($qpdf && $this->canRunProcess()) {
+            try {
+                $check = new Process([$qpdf, '--check', $filePath]);
+                $check->setTimeout(10);
+                $check->run();
+                return in_array($check->getExitCode(), [0, 3], true);
+            } catch (\Throwable) {
+                return true;
+            }
         }
 
         return true;
@@ -168,47 +235,113 @@ class AllowancePdfComposer
 
     protected function mergePdfFiles(array $inputFiles, string $outputFile): bool
     {
-        if ($this->commandExists('qpdf')) {
-            $cmd = array_merge(['qpdf', '--empty', '--pages'], $inputFiles, ['--', $outputFile]);
-            $proc = new Process($cmd);
-            $proc->setTimeout(30);
-            $proc->run();
-            if (in_array($proc->getExitCode(), [0, 3], true) && is_file($outputFile) && filesize($outputFile) > 0) {
-                return true;
+        if ($this->canRunProcess()) {
+            if ($bin = $this->findBinary('qpdf')) {
+                try {
+                    $cmd = array_merge([$bin, '--empty', '--pages'], $inputFiles, ['--', $outputFile]);
+                    $proc = new Process($cmd);
+                    $proc->setTimeout(30);
+                    $proc->run();
+                    if (in_array($proc->getExitCode(), [0, 3], true) && is_file($outputFile) && filesize($outputFile) > 0) {
+                        return true;
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('AllowancePdfComposer (CTH) qpdf failed: ' . $e->getMessage());
+                }
+            }
+
+            if ($bin = $this->findBinary('pdfunite')) {
+                try {
+                    $cmd = array_merge([$bin], $inputFiles, [$outputFile]);
+                    $proc = new Process($cmd);
+                    $proc->setTimeout(30);
+                    $proc->run();
+                    if ($proc->isSuccessful() && is_file($outputFile) && filesize($outputFile) > 0) {
+                        return true;
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('AllowancePdfComposer (CTH) pdfunite failed: ' . $e->getMessage());
+                }
+            }
+
+            if ($bin = $this->findBinary('gs')) {
+                try {
+                    $cmd = array_merge(
+                        [$bin, '-dBATCH', '-dNOPAUSE', '-q', '-sDEVICE=pdfwrite', '-sOutputFile=' . $outputFile],
+                        $inputFiles
+                    );
+                    $proc = new Process($cmd);
+                    $proc->setTimeout(45);
+                    $proc->run();
+                    if ($proc->isSuccessful() && is_file($outputFile) && filesize($outputFile) > 0) {
+                        return true;
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('AllowancePdfComposer (CTH) gs failed: ' . $e->getMessage());
+                }
             }
         }
 
-        if ($this->commandExists('pdfunite')) {
-            $cmd = array_merge(['pdfunite'], $inputFiles, [$outputFile]);
-            $proc = new Process($cmd);
-            $proc->setTimeout(30);
-            $proc->run();
-            if ($proc->isSuccessful() && is_file($outputFile) && filesize($outputFile) > 0) {
-                return true;
-            }
-        }
-
-        if ($this->commandExists('gs')) {
-            $cmd = array_merge(
-                ['gs', '-dBATCH', '-dNOPAUSE', '-q', '-sDEVICE=pdfwrite', '-sOutputFile=' . $outputFile],
-                $inputFiles
-            );
-            $proc = new Process($cmd);
-            $proc->setTimeout(45);
-            $proc->run();
-            if ($proc->isSuccessful() && is_file($outputFile) && filesize($outputFile) > 0) {
-                return true;
+        if (class_exists(\setasign\Fpdi\Fpdi::class)) {
+            try {
+                $fpdi = new \setasign\Fpdi\Fpdi();
+                $importedAny = false;
+                foreach ($inputFiles as $file) {
+                    try {
+                        $pageCount = $fpdi->setSourceFile($file);
+                        for ($pageNo = 1; $pageNo <= $pageCount; $pageNo++) {
+                            $tplId = $fpdi->importPage($pageNo);
+                            $size = $fpdi->getTemplateSize($tplId);
+                            $orientation = ($size['width'] > $size['height']) ? 'L' : 'P';
+                            $fpdi->AddPage($orientation, [$size['width'], $size['height']]);
+                            $fpdi->useTemplate($tplId);
+                            $importedAny = true;
+                        }
+                    } catch (\Throwable $inner) {
+                        Log::warning('AllowancePdfComposer (CTH) FPDI omitió un archivo: ' . $inner->getMessage());
+                    }
+                }
+                if ($importedAny) {
+                    $fpdi->Output('F', $outputFile);
+                    if (is_file($outputFile) && filesize($outputFile) > 0) {
+                        return true;
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning('AllowancePdfComposer (CTH) FPDI fallback failed: ' . $e->getMessage());
             }
         }
 
         return false;
     }
 
-    protected function commandExists(string $binary): bool
+    protected function canRunProcess(): bool
     {
-        $proc = new Process(['which', $binary]);
-        $proc->run();
-        return $proc->isSuccessful() && trim($proc->getOutput()) !== '';
+        return function_exists('proc_open');
+    }
+
+    protected function findBinary(string $binary): ?string
+    {
+        foreach (["/usr/bin/{$binary}", "/usr/local/bin/{$binary}", "/bin/{$binary}"] as $candidate) {
+            if (@is_executable($candidate)) {
+                return $candidate;
+            }
+        }
+
+        if ($this->canRunProcess()) {
+            try {
+                $proc = new Process(['which', $binary]);
+                $proc->run();
+                $found = trim($proc->getOutput());
+                if ($proc->isSuccessful() && $found !== '') {
+                    return $found;
+                }
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+
+        return null;
     }
 
     protected function cleanupDir(string $dir): void
