@@ -74,6 +74,8 @@ Route::middleware([
     Route::get('/calendario-anual', function () {
         return view('calendar-annual');
     })->name('calendar.annual');
+    Route::get('/calendario-anual/documento-solicitud', [App\Http\Controllers\AnnualLeaveDocumentController::class, 'downloadPdf'])->name('calendar.annual.leave-request.pdf');
+    Route::get('/calendario-anual/texto-solicitud', [App\Http\Controllers\AnnualLeaveDocumentController::class, 'previewText'])->name('calendar.annual.leave-request.text');
     
     // Statistics - User stats dashboard
     Route::get('/estadisticas', StatsComponent::class)->name('stats');

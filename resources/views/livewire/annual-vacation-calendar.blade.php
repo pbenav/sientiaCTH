@@ -88,6 +88,156 @@
                     </button>
                 </div>
 
+                {{-- Documento para Instancia (rango de fechas) --}}
+                <div class="inline-block"
+                     x-data="{
+                        openModal: false,
+                        from: '{{ $year }}-01-01',
+                        to: '{{ $year }}-12-31',
+                        types: 'all',
+                        observations: '',
+                        copying: false,
+                        copied: false,
+                        copyError: '',
+                        buildQuery(inlineVal) {
+                            const p = new URLSearchParams({
+                                from: this.from,
+                                to: this.to,
+                                user_id: '{{ $targetUser?->id ?? Auth::id() }}',
+                                types: this.types,
+                                observations: this.observations,
+                                inline: inlineVal
+                            });
+                            return p.toString();
+                        },
+                        openPdf(inlineVal) {
+                            if (!this.from || !this.to || this.from > this.to) {
+                                alert('Revisa el rango de fechas: la fecha de inicio debe ser anterior o igual a la de fin.');
+                                return;
+                            }
+                            const url = '{{ route('calendar.annual.leave-request.pdf') }}?' + this.buildQuery(inlineVal);
+                            if (inlineVal === '1') {
+                                window.open(url, '_blank');
+                            } else {
+                                window.location.href = url;
+                            }
+                        },
+                        async copyText() {
+                            if (!this.from || !this.to || this.from > this.to) {
+                                alert('Revisa el rango de fechas.');
+                                return;
+                            }
+                            this.copying = true;
+                            this.copied = false;
+                            this.copyError = '';
+                            try {
+                                const res = await fetch('{{ route('calendar.annual.leave-request.text') }}?' + this.buildQuery('1'), {
+                                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                                });
+                                const data = await res.json().catch(() => ({}));
+                                if (!res.ok || !data.ok) throw new Error('No se pudo generar el texto.');
+                                await navigator.clipboard.writeText(data.text);
+                                this.copied = true;
+                                setTimeout(() => this.copied = false, 3000);
+                            } catch (e) {
+                                this.copyError = 'No se pudo copiar al portapapeles.';
+                            } finally {
+                                this.copying = false;
+                            }
+                        }
+                     }">
+                    <button type="button" @click="openModal = true"
+                            class="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span>Documento Instancia</span>
+                    </button>
+
+                    {{-- Modal rango de fechas --}}
+                    <div x-show="openModal" x-cloak x-transition.opacity
+                         class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-sm p-4">
+                        <div @click.outside="openModal = false"
+                             class="bg-white rounded-2xl shadow-2xl border border-gray-200 max-w-lg w-full p-6 space-y-4 text-left">
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <h3 class="text-base font-bold text-gray-900">
+                                        📄 Generar documento para instancia
+                                    </h3>
+                                    <p class="text-xs text-gray-500 mt-0.5">
+                                        Trabajador: <strong>{{ $targetUser?->family_name1 ? trim($targetUser->family_name1 . ', ' . $targetUser->name) : $targetUser?->name }}</strong>
+                                    </p>
+                                </div>
+                                <button type="button" @click="openModal = false" class="text-gray-400 hover:text-gray-600">✕</button>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Fecha desde</label>
+                                    <input type="date" x-model="from" class="w-full rounded-xl border-gray-300 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Fecha hasta</label>
+                                    <input type="date" x-model="to" class="w-full rounded-xl border-gray-300 text-sm">
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button"
+                                        @click="from = '{{ $year }}-01-01'; to = '{{ $year }}-12-31'"
+                                        class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-[11px] font-semibold text-gray-700">
+                                    Todo {{ $year }}
+                                </button>
+                                <button type="button"
+                                        @click="from = '{{ now()->startOfMonth()->format('Y-m-d') }}'; to = '{{ now()->endOfMonth()->format('Y-m-d') }}'"
+                                        class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-[11px] font-semibold text-gray-700">
+                                    Mes actual
+                                </button>
+                                <button type="button"
+                                        @click="from = '{{ now()->addMonthNoOverflow()->startOfMonth()->format('Y-m-d') }}'; to = '{{ now()->addMonthNoOverflow()->endOfMonth()->format('Y-m-d') }}'"
+                                        class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-[11px] font-semibold text-gray-700">
+                                    Próximo mes
+                                </button>
+                            </div>
+
+                            @if($allowsPersonalDays)
+                                <div>
+                                    <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Incluir días de</label>
+                                    <select x-model="types" class="w-full rounded-xl border-gray-300 text-sm">
+                                        <option value="all">Vacaciones y Asuntos Propios</option>
+                                        <option value="vacation">Solo Vacaciones</option>
+                                        <option value="personal">Solo Asuntos Propios</option>
+                                    </select>
+                                </div>
+                            @endif
+
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Observaciones / Motivo (opcional)</label>
+                                <textarea x-model="observations" rows="2" placeholder="Ej. Solicitud de disfrute conforme al cuadrante anual..."
+                                          class="w-full rounded-xl border-gray-300 text-sm"></textarea>
+                            </div>
+
+                            <div x-show="copied" class="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+                                ✅ Texto copiado al portapapeles, listo para pegar en la instancia.
+                            </div>
+                            <div x-show="copyError" class="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold" x-text="copyError"></div>
+
+                            <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                                <button type="button" @click="copyText()" :disabled="copying"
+                                        class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold transition-colors disabled:opacity-50">
+                                    📋 <span x-text="copying ? 'Copiando...' : 'Copiar texto'"></span>
+                                </button>
+                                <button type="button" @click="openPdf('1')"
+                                        class="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-colors">
+                                    👁️ Ver PDF
+                                </button>
+                                <button type="button" @click="openPdf('0')"
+                                        class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm transition-colors">
+                                    📥 Descargar PDF
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 {{-- Print Button --}}
                 <button type="button" onclick="window.print()" 
                         class="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-white border border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50 text-xs font-semibold shadow-sm transition-colors">
