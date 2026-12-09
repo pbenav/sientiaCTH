@@ -665,16 +665,14 @@
                             title="Recalcular importes, tarifas y datos de entidad de las dietas seleccionadas">
                         🧮 Recalcular
                     </button>
-                    <button type="button"
-                            @click="submitBatch('{{ route('allowances.batch.status') }}', { status: 'submitted' }, false)"
-                            class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold">
-                        Marcar Presentadas
-                    </button>
-                    <button type="button"
-                            @click="submitBatch('{{ route('allowances.batch.status') }}', { status: 'paid' }, false)"
-                            class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold">
-                        Marcar Cobradas
-                    </button>
+                    <select @change="if ($event.target.value) { submitBatch('{{ route('allowances.batch.status') }}', { status: $event.target.value }, false); $event.target.value = ''; }"
+                            class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold border-0 cursor-pointer"
+                            title="Cambiar estado de todas las dietas seleccionadas">
+                        <option value="">🔄 Cambiar estado...</option>
+                        @foreach($statusLabels as $sk => $sl)
+                            <option value="{{ $sk }}">{{ $sl }}</option>
+                        @endforeach
+                    </select>
                     <button type="button" @click="selectedIds = []"
                             class="p-1.5 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white text-xs" title="Limpiar selección">
                         ✕
