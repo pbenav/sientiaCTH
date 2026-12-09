@@ -88,4 +88,39 @@ class ExportJobController extends Controller
             'Cache-Control' => 'private, max-age=300',
         ]);
     }
+
+    public function destroy(string $uuid)
+    {
+        $job = ExportJob::where('uuid', $uuid)->firstOrFail();
+        $user = auth()->user();
+
+        if ((int) $job->user_id !== (int) $user->id && !($user->is_admin ?? false)) {
+            abort(403, 'No tienes permiso para eliminar este fichero.');
+        }
+
+        $job->deleteStoredFile();
+        $job->delete();
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function clear(Request $request)
+    {
+        $user = auth()->user();
+        $teamId = $request->filled('team_id') ? (int) $request->input('team_id') : ($user->currentTeam?->id);
+
+        $jobs = ExportJob::query()
+            ->where('user_id', $user->id)
+            ->when($teamId !== null, fn ($q) => $q->where('team_id', $teamId))
+            ->get();
+
+        $deleted = 0;
+        foreach ($jobs as $job) {
+            $job->deleteStoredFile();
+            $job->delete();
+            $deleted++;
+        }
+
+        return response()->json(['ok' => true, 'deleted' => $deleted]);
+    }
 }

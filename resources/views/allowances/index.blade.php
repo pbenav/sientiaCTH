@@ -25,6 +25,7 @@
             showSettings: window.location.hash === '#config-entidad',
             syncingMtx: false,
             exporting: false,
+            clearingExports: false,
             exportJobs: [],
             exportError: '',
             downloadedUuids: {},
@@ -125,6 +126,48 @@
                     } catch (_) {}
                 }
                 this.ensurePolling();
+            },
+            async deleteExportJob(job) {
+                if (!job || !job.uuid) return;
+                const url = job.delete_url || ('/exports/' + job.uuid);
+                try {
+                    const res = await fetch(url, {
+                        method: 'DELETE',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    });
+                    if (res.ok) {
+                        this.exportJobs = this.exportJobs.filter(j => j.uuid !== job.uuid);
+                        delete this.previewWindows[job.uuid];
+                        this.ensurePolling();
+                    }
+                } catch (_) {}
+            },
+            async clearAllExports() {
+                if (this.clearingExports || this.exportJobs.length === 0) return;
+                if (!confirm('¿Eliminar todos los archivos generados en esta cola?')) return;
+                this.clearingExports = true;
+                try {
+                    const res = await fetch('{{ route('exports.clear') }}', {
+                        method: 'DELETE',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    });
+                    if (res.ok) {
+                        this.exportJobs = [];
+                        this.previewWindows = {};
+                        this.ensurePolling();
+                    }
+                } catch (_) {
+                } finally {
+                    this.clearingExports = false;
+                }
             },
             async requestAsyncExport(url, method = 'POST', payload = null) {
                 if (this.exporting) return;
@@ -229,11 +272,19 @@
 
         <div x-show="exportJobs.length > 0" x-transition x-cloak
              class="bg-white border border-sky-200 rounded-2xl p-4 shadow-sm">
-            <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center justify-between gap-2 mb-2">
                 <span class="text-xs font-bold uppercase tracking-wider text-sky-800">
                     📥 Cola de descargas recientes (disponibles 24h)
                 </span>
-                <span class="text-xs text-gray-400">Generación protegida en segundo plano</span>
+                <div class="flex items-center gap-3">
+                    <span class="hidden sm:inline text-xs text-gray-400">Generación protegida en segundo plano</span>
+                    <button type="button"
+                            @click="clearAllExports()"
+                            :disabled="clearingExports"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold transition disabled:opacity-50">
+                        🗑️ <span x-text="clearingExports ? 'Vaciando...' : 'Vaciar cola'"></span>
+                    </button>
+                </div>
             </div>
             <div class="flex flex-wrap gap-2">
                 <template x-for="job in exportJobs" :key="job.uuid">
@@ -256,6 +307,12 @@
                             <span x-text="job.inline ? 'Abrir' : 'Descargar'"></span>
                         </a>
                         <span x-show="job.status === 'failed' && job.error_message" class="text-[11px]" x-text="job.error_message"></span>
+                        <button type="button"
+                                @click="deleteExportJob(job)"
+                                title="Eliminar archivo de la cola"
+                                class="ml-0.5 w-5 h-5 inline-flex items-center justify-center rounded hover:bg-black/10 text-current opacity-65 hover:opacity-100 transition">
+                            ✕
+                        </button>
                     </div>
                 </template>
             </div>

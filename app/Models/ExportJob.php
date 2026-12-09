@@ -107,6 +107,7 @@ class ExportJob extends Model
             'error_message' => $this->error_message,
             'download_url'  => $downloadUrl,
             'status_url'    => route('exports.status', ['uuid' => $this->uuid]),
+            'delete_url'    => route('exports.destroy', ['uuid' => $this->uuid]),
             'created_at'    => $this->created_at?->toIso8601String(),
             'completed_at'  => $this->completed_at?->toIso8601String(),
             'expires_at'    => $this->expires_at?->toIso8601String(),
