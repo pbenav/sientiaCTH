@@ -93,6 +93,7 @@ Route::middleware([
     Route::post('/dietas/lote/csv', [App\Http\Controllers\TravelAllowanceController::class, 'batchCsv'])->name('allowances.batch.csv');
     Route::post('/dietas/lote/json', [App\Http\Controllers\TravelAllowanceController::class, 'batchJson'])->name('allowances.batch.json');
     Route::post('/dietas/lote/estado', [App\Http\Controllers\TravelAllowanceController::class, 'batchStatus'])->name('allowances.batch.status');
+    Route::post('/dietas/lote/recalcular', [App\Http\Controllers\TravelAllowanceController::class, 'batchRecalculate'])->name('allowances.batch.recalculate');
     Route::post('/dietas/sincronizar-mtx', [App\Http\Controllers\TravelAllowanceController::class, 'syncWithMtx'])->name('allowances.sync.mtx');
     Route::get('/exports/recent', [App\Http\Controllers\ExportJobController::class, 'recent'])->name('exports.recent');
     Route::delete('/exports/clear', [App\Http\Controllers\ExportJobController::class, 'clear'])->name('exports.clear');
