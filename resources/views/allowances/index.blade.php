@@ -64,7 +64,7 @@
                     } else {
                         const opened = window.open(job.download_url, '_blank');
                         if (!opened) {
-                            this.exportError = 'El navegador bloqueó la ventana emergente de vista previa. Pulsa "Abrir" en la tarjeta de Cola de descargas recientes.';
+                            this.exportError = 'El navegador bloqueó la ventana emergente de vista previa. Pulsa Abrir en la tarjeta de Cola de descargas recientes.';
                         }
                     }
                 } else {
@@ -133,8 +133,11 @@
                 let preWin = null;
                 if (payload && Number(payload.inline) === 1) {
                     preWin = window.open('about:blank', '_blank');
-                    if (preWin) {
-                        preWin.document.write('<p style="font-family:sans-serif;padding:24px;color:#334155;">⏳ Generando vista previa PDF, espera un momento...</p>');
+                    if (preWin && preWin.document && preWin.document.body) {
+                        preWin.document.body.style.fontFamily = 'sans-serif';
+                        preWin.document.body.style.padding = '24px';
+                        preWin.document.body.style.color = '#334155';
+                        preWin.document.body.textContent = '⏳ Generando vista previa PDF, espera un momento...';
                     }
                 }
                 try {
