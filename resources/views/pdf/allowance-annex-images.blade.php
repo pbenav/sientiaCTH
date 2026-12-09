@@ -15,8 +15,8 @@
         .header-bar {
             border-left: 4px solid {{ $section['accent'] }};
             background: {{ $section['bg'] }};
-            padding: 10px 14px;
-            margin-bottom: 14px;
+            padding: 9px 14px;
+            margin-bottom: 12px;
         }
         .badge {
             font-size: 7.5pt;
@@ -35,22 +35,22 @@
         .card {
             border: 1px solid #cbd5e1;
             border-radius: 6px;
-            padding: 10px 12px;
-            margin-bottom: 12px;
+            padding: 9px 11px;
+            margin-bottom: 11px;
             page-break-inside: avoid;
         }
         .card-head {
             border-bottom: 1px solid #e2e8f0;
-            padding-bottom: 6px;
-            margin-bottom: 8px;
+            padding-bottom: 5px;
+            margin-bottom: 7px;
         }
         .card-title {
-            font-size: 10pt;
+            font-size: 9.8pt;
             font-weight: bold;
             color: #0f172a;
         }
         .card-meta {
-            font-size: 8.2pt;
+            font-size: 8pt;
             color: #475569;
             margin-top: 2px;
         }
@@ -60,11 +60,11 @@
         }
         .img-wrap {
             text-align: center;
-            padding: 4px 0;
+            padding: 3px 0;
         }
         .img-wrap img {
             max-width: 100%;
-            max-height: 190mm;
+            max-height: 170mm;
             border: 1px solid #e2e8f0;
         }
         .pdf-index-table {
@@ -89,6 +89,15 @@
             margin-top: 12px;
             font-size: 8.2pt;
             color: #64748b;
+        }
+        .warn-box {
+            margin-top: 14px;
+            border: 1px solid #fcd34d;
+            background: #fffbeb;
+            border-radius: 6px;
+            padding: 9px 12px;
+            font-size: 8.3pt;
+            color: #92400e;
         }
     </style>
 </head>
@@ -124,7 +133,7 @@
 
     @if(!empty($pdfList))
         <p style="font-size: 9pt; color: #334155; margin-bottom: 8px;">
-            A continuación se incorporan íntegros los siguientes documentos PDF originales adjuntos al expediente:
+            A continuación se incorporan íntegros los siguientes documentos adjuntos al expediente:
         </p>
         <table class="pdf-index-table">
             <thead>
@@ -153,6 +162,17 @@
         <p class="note">
             Los documentos originales figuran en las páginas siguientes de este mismo archivo PDF.
         </p>
+    @endif
+
+    @if(!empty($skippedList))
+        <div class="warn-box">
+            <strong>Adjuntos que no se pudieron incrustar automáticamente:</strong>
+            <ul style="margin: 5px 0 0 18px; padding: 0;">
+                @foreach($skippedList as $sk)
+                    <li><strong>{{ $sk['label'] }}</strong> ({{ $sk['reason'] }})</li>
+                @endforeach
+            </ul>
+        </div>
     @endif
 </body>
 </html>

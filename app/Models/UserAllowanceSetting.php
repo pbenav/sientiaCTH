@@ -87,11 +87,48 @@ class UserAllowanceSetting extends Model
             if (Storage::disk($disk)->exists($this->logo_path)) {
                 $bytes = Storage::disk($disk)->get($this->logo_path);
                 $mime = Storage::disk($disk)->mimeType($this->logo_path) ?: 'image/png';
-                return 'data:' . $mime . ';base64,' . base64_encode($bytes);
+                return $this->optimizeLogoDataUri($bytes, $mime);
             }
         }
 
         return null;
+    }
+
+    protected function optimizeLogoDataUri(string $bytes, string $mime): string
+    {
+        if (function_exists('imagecreatefromstring') && strlen($bytes) > 60000) {
+            try {
+                $img = @imagecreatefromstring($bytes);
+                if ($img) {
+                    $w = imagesx($img);
+                    $h = imagesy($img);
+                    $maxDim = 320;
+                    if ($w > $maxDim || $h > $maxDim) {
+                        $ratio = min($maxDim / max(1, $w), $maxDim / max(1, $h));
+                        $newW = max(1, (int) round($w * $ratio));
+                        $newH = max(1, (int) round($h * $ratio));
+                        $resized = imagecreatetruecolor($newW, $newH);
+                        imagealphablending($resized, false);
+                        imagesavealpha($resized, true);
+                        $transparent = imagecolorallocatealpha($resized, 255, 255, 255, 127);
+                        imagefilledrectangle($resized, 0, 0, $newW, $newH, $transparent);
+                        imagecopyresampled($resized, $img, 0, 0, 0, 0, $newW, $newH, $w, $h);
+                        imagedestroy($img);
+                        $img = $resized;
+                    }
+                    ob_start();
+                    imagepng($img, null, 6);
+                    $pngBytes = ob_get_clean();
+                    imagedestroy($img);
+                    if (is_string($pngBytes) && strlen($pngBytes) > 0 && strlen($pngBytes) < strlen($bytes)) {
+                        return 'data:image/png;base64,' . base64_encode($pngBytes);
+                    }
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        return 'data:' . $mime . ';base64,' . base64_encode($bytes);
     }
 
     public function getLogoUrlAttribute(): ?string

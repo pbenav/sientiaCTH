@@ -28,6 +28,7 @@
             exportJobs: [],
             exportError: '',
             downloadedUuids: {},
+            previewWindows: {},
             pollTimer: null,
             selectedIds: [],
             amountsMap: @js($selectableMap),
@@ -35,6 +36,7 @@
             includeSummary: true,
             includeTickets: true,
             includeAccreditations: true,
+            includeAttachments: true,
             toggleAll(checked) { this.selectedIds = checked ? [...this.allIds] : []; },
             toggleOne(id) {
                 const idx = this.selectedIds.indexOf(id);
@@ -55,7 +57,16 @@
                 if (!job || !job.download_url || this.downloadedUuids[job.uuid]) return;
                 this.downloadedUuids[job.uuid] = true;
                 if (job.inline) {
-                    window.open(job.download_url, '_blank');
+                    const preWin = this.previewWindows[job.uuid];
+                    if (preWin && !preWin.closed) {
+                        preWin.location.href = job.download_url;
+                        delete this.previewWindows[job.uuid];
+                    } else {
+                        const opened = window.open(job.download_url, '_blank');
+                        if (!opened) {
+                            this.exportError = 'El navegador bloqueó la ventana emergente de vista previa. Pulsa "Abrir" en la tarjeta de Cola de descargas recientes.';
+                        }
+                    }
                 } else {
                     const a = document.createElement('a');
                     a.href = job.download_url;
@@ -106,6 +117,9 @@
                             this.upsertExportJob(data.job);
                             if (data.job.status === 'ready') {
                                 this.triggerDownload(data.job);
+                            } else if (data.job.status === 'failed' && this.previewWindows[data.job.uuid]) {
+                                try { this.previewWindows[data.job.uuid].close(); } catch (_) {}
+                                delete this.previewWindows[data.job.uuid];
                             }
                         }
                     } catch (_) {}
@@ -116,6 +130,13 @@
                 if (this.exporting) return;
                 this.exporting = true;
                 this.exportError = '';
+                let preWin = null;
+                if (payload && Number(payload.inline) === 1) {
+                    preWin = window.open('about:blank', '_blank');
+                    if (preWin) {
+                        preWin.document.write('<p style="font-family:sans-serif;padding:24px;color:#334155;">⏳ Generando vista previa PDF, espera un momento...</p>');
+                    }
+                }
                 try {
                     const opts = {
                         method,
@@ -136,14 +157,22 @@
                     }
                     if (data.job) {
                         this.downloadedUuids[data.job.uuid] = false;
+                        if (preWin && !preWin.closed) {
+                            this.previewWindows[data.job.uuid] = preWin;
+                        }
                         this.upsertExportJob(data.job);
                         if (data.job.status === 'ready') {
                             this.triggerDownload(data.job);
+                        } else if (data.job.status === 'failed') {
+                            if (preWin && !preWin.closed) preWin.close();
                         } else {
                             this.ensurePolling();
                         }
+                    } else if (preWin && !preWin.closed) {
+                        preWin.close();
                     }
                 } catch (e) {
+                    if (preWin && !preWin.closed) preWin.close();
                     this.exportError = e.message || 'Error al solicitar la exportación.';
                 } finally {
                     this.exporting = false;
@@ -496,7 +525,7 @@
                                 </td>
                                 <td class="px-4 py-3 text-right whitespace-nowrap">
                                     <a href="{{ route('allowances.show', $a) }}" class="px-2 py-1 rounded bg-gray-100 hover:bg-teal-100 text-xs" title="Ver">👁️</a>
-                                    <a href="{{ route('allowances.pdf', $a) }}" class="px-2 py-1 rounded bg-teal-50 hover:bg-teal-100 text-xs" title="PDF Oficial">📄</a>
+                                    <a href="{{ route('allowances.pdf', [$a, 'include_tickets' => 1, 'include_accreditations' => 1, 'include_attachments' => 1]) }}" class="px-2 py-1 rounded bg-teal-50 hover:bg-teal-100 text-xs" title="PDF Oficial con tickets, actas y adjuntos">📄</a>
                                 </td>
                             </tr>
                         @empty
@@ -533,16 +562,20 @@
                         <input type="checkbox" x-model="includeAccreditations" class="rounded border-slate-600 bg-slate-800 text-sky-400">
                         <span>📜 + Actas/Docs</span>
                     </label>
+                    <label class="inline-flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer select-none">
+                        <input type="checkbox" x-model="includeAttachments" class="rounded border-slate-600 bg-slate-800 text-indigo-400">
+                        <span>📎 + Adjuntos</span>
+                    </label>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" :disabled="exporting"
-                            @click="requestBatchExport('{{ route('allowances.batch.pdf') }}', { include_summary: includeSummary ? 1 : 0, include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0, inline: 1 })"
+                            @click="requestBatchExport('{{ route('allowances.batch.pdf') }}', { include_summary: includeSummary ? 1 : 0, include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0, include_attachments: includeAttachments ? 1 : 0, inline: 1 })"
                             class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold disabled:opacity-50">
                         👁️ Vista previa
                     </button>
                     <button type="button" :disabled="exporting"
-                            @click="requestBatchExport('{{ route('allowances.batch.pdf') }}', { include_summary: includeSummary ? 1 : 0, include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0, inline: 0 })"
+                            @click="requestBatchExport('{{ route('allowances.batch.pdf') }}', { include_summary: includeSummary ? 1 : 0, include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0, include_attachments: includeAttachments ? 1 : 0, inline: 0 })"
                             class="px-3.5 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-black disabled:opacity-50">
                         🖨️ Imprimir / PDF Lote
                     </button>

@@ -8,7 +8,7 @@
                 <a href="{{ route('allowances.index') }}" class="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-xs font-bold">← Volver</a>
                 <a href="{{ route('allowances.edit', $allowance) }}" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">✏️ Editar</a>
                 <form method="GET" action="{{ route('allowances.pdf', $allowance) }}" class="flex flex-wrap items-center gap-2">
-                    @if($receipts->count() > 0 || $accreditations->count() > 0)
+                    @if($receipts->count() > 0 || $accreditations->count() > 0 || $generalAttachments->count() > 0)
                         <div class="flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-xs font-bold">
                             <span class="text-[10px] uppercase text-gray-400">Anexar:</span>
                             @if($receipts->count() > 0)
@@ -21,6 +21,12 @@
                                 <label class="inline-flex items-center gap-1 cursor-pointer text-sky-800">
                                     <input type="checkbox" name="include_accreditations" value="1" checked class="rounded text-sky-600">
                                     <span>📜 Actas ({{ $accreditations->count() }})</span>
+                                </label>
+                            @endif
+                            @if($generalAttachments->count() > 0)
+                                <label class="inline-flex items-center gap-1 cursor-pointer text-indigo-800">
+                                    <input type="checkbox" name="include_attachments" value="1" checked class="rounded text-indigo-600">
+                                    <span>📎 Adjuntos ({{ $generalAttachments->count() }})</span>
                                 </label>
                             @endif
                         </div>

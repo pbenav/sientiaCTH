@@ -313,6 +313,7 @@ class TravelAllowanceController extends Controller
             isset($validated['amount']) && $validated['amount'] !== '' ? (float) $validated['amount'] : null,
             $validated['label'] ?? null
         );
+        $allowance->touch();
 
         if (class_exists(\App\Jobs\SyncAllowanceWithMtx::class)) {
             \App\Jobs\SyncAllowanceWithMtx::dispatch($allowance->id);
@@ -354,6 +355,7 @@ class TravelAllowanceController extends Controller
             Storage::disk($attachment->disk)->delete($attachment->file_path);
         }
         $attachment->delete();
+        $allowance->touch();
 
         if (class_exists(\App\Jobs\SyncAllowanceWithMtx::class)) {
             \App\Jobs\SyncAllowanceWithMtx::dispatch($allowance->id);
@@ -381,10 +383,16 @@ class TravelAllowanceController extends Controller
 
             $includeTickets = $request->boolean('include_tickets', false);
             $includeAccreditations = $request->boolean('include_accreditations', false);
+            $includeAttachments = $request->boolean('include_attachments', false);
 
-            if ($includeTickets || $includeAccreditations) {
+            if ($includeTickets || $includeAccreditations || $includeAttachments) {
                 $allowance->loadMissing('attachments');
-                $annexItems = $this->collectComposerAttachments(collect([$allowance]), $includeTickets, $includeAccreditations);
+                $annexItems = AllowancePdfComposer::collectFromAllowances(
+                    collect([$allowance]),
+                    $includeTickets,
+                    $includeAccreditations,
+                    $includeAttachments
+                );
                 if (!empty($annexItems)) {
                     $pdfBytes = $pdfComposer->appendAttachments($pdfBytes, $annexItems);
                 }
@@ -638,6 +646,7 @@ class TravelAllowanceController extends Controller
             'include_summary'        => 'nullable|boolean',
             'include_tickets'        => 'nullable|boolean',
             'include_accreditations' => 'nullable|boolean',
+            'include_attachments'    => 'nullable|boolean',
             'inline'                 => 'nullable|boolean',
         ]);
 
@@ -663,20 +672,26 @@ class TravelAllowanceController extends Controller
             : (count($validIds) > 1);
         $includeTickets = $request->boolean('include_tickets', false);
         $includeAccreditations = $request->boolean('include_accreditations', false);
+        $includeAttachments = $request->boolean('include_attachments', false);
         $inline = $request->boolean('inline', false);
 
         $maxUpdated = $allowances->max('updated_at');
-        $attCount = TravelAllowanceAttachment::whereIn('travel_allowance_id', $validIds)->count();
+        $attStats = TravelAllowanceAttachment::whereIn('travel_allowance_id', $validIds)
+            ->selectRaw('COUNT(*) as c, COALESCE(SUM(id), 0) as s, MAX(updated_at) as u')
+            ->first();
         $fingerprint = $exportGuard->makeFingerprint([
-            'v'                      => 1,
+            'v'                      => 2,
             'type'                   => 'allowance_batch_pdf',
             'team_id'                => $team->id,
             'ids'                    => $validIds,
             'include_summary'        => $includeSummary,
             'include_tickets'        => $includeTickets,
             'include_accreditations' => $includeAccreditations,
+            'include_attachments'    => $includeAttachments,
             'max_updated'            => (string) $maxUpdated,
-            'att_count'              => $attCount,
+            'att_count'              => (int) ($attStats->c ?? 0),
+            'att_sum'                => (int) ($attStats->s ?? 0),
+            'att_updated'            => (string) ($attStats->u ?? ''),
         ]);
 
         $label = ($inline ? 'Vista previa PDF' : 'Dossier PDF') . ' (' . count($validIds) . ' dieta' . (count($validIds) > 1 ? 's' : '') . ')';
@@ -694,55 +709,12 @@ class TravelAllowanceController extends Controller
                 'include_summary'        => $includeSummary,
                 'include_tickets'        => $includeTickets,
                 'include_accreditations' => $includeAccreditations,
+                'include_attachments'    => $includeAttachments,
             ],
             count($validIds),
             'pdf',
             $inline
         );
-    }
-
-    protected function collectComposerAttachments($allowances, bool $includeTickets, bool $includeAccreditations): array
-    {
-        $items = [];
-        $receiptTypes = TravelAllowance::RECEIPT_TYPES;
-        $accreditationTypes = TravelAllowance::ACCREDITATION_TYPES;
-
-        foreach ($allowances as $a) {
-            if ($includeTickets) {
-                foreach ($a->attachments->where('category', 'receipt') as $att) {
-                    $items[] = [
-                        'section'         => 'receipt',
-                        'allowance_title' => $a->title,
-                        'label'           => $att->label ?: $att->file_name,
-                        'type_label'      => $receiptTypes[$att->receipt_type] ?? 'Ticket / Justificante',
-                        'amount'          => $att->amount !== null ? (float) $att->amount : null,
-                        'is_image'        => $att->isImage(),
-                        'is_pdf'          => $att->isPdf(),
-                        'disk'            => $att->disk,
-                        'file_path'       => $att->file_path,
-                        'mime_type'       => $att->mime_type,
-                    ];
-                }
-            }
-            if ($includeAccreditations) {
-                foreach ($a->attachments->where('category', 'accreditation') as $att) {
-                    $items[] = [
-                        'section'         => 'accreditation',
-                        'allowance_title' => $a->title,
-                        'label'           => $att->label ?: $att->file_name,
-                        'type_label'      => $accreditationTypes[$att->receipt_type] ?? 'Documento acreditativo',
-                        'amount'          => null,
-                        'is_image'        => $att->isImage(),
-                        'is_pdf'          => $att->isPdf(),
-                        'disk'            => $att->disk,
-                        'file_path'       => $att->file_path,
-                        'mime_type'       => $att->mime_type,
-                    ];
-                }
-            }
-        }
-
-        return $items;
     }
 
     /**

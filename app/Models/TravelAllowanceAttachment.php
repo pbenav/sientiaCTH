@@ -66,12 +66,36 @@ class TravelAllowanceAttachment extends Model
 
     public function isImage(): bool
     {
-        return str_starts_with($this->mime_type ?? '', 'image/');
+        $mime = strtolower((string) ($this->mime_type ?? ''));
+        if (str_starts_with($mime, 'image/')) {
+            return true;
+        }
+        $ext = strtolower(pathinfo((string) ($this->file_name ?: $this->file_path), PATHINFO_EXTENSION));
+        return in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'], true);
     }
 
     public function isPdf(): bool
     {
-        return $this->mime_type === 'application/pdf';
+        $mime = strtolower((string) ($this->mime_type ?? ''));
+        if (in_array($mime, ['application/pdf', 'application/x-pdf', 'application/acrobat', 'applications/vnd.pdf', 'text/pdf'], true)) {
+            return true;
+        }
+        $ext = strtolower(pathinfo((string) ($this->file_name ?: $this->file_path), PATHINFO_EXTENSION));
+        return $ext === 'pdf';
+    }
+
+    public function isOfficeDocument(): bool
+    {
+        $ext = strtolower(pathinfo((string) ($this->file_name ?: $this->file_path), PATHINFO_EXTENSION));
+        if (in_array($ext, ['doc', 'docx', 'odt', 'rtf', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp', 'csv', 'txt'], true)) {
+            return true;
+        }
+        $mime = strtolower((string) ($this->mime_type ?? ''));
+        return str_contains($mime, 'officedocument')
+            || str_contains($mime, 'opendocument')
+            || str_contains($mime, 'msword')
+            || str_contains($mime, 'ms-excel')
+            || str_contains($mime, 'ms-powerpoint');
     }
 
     public function getFileSizeHumanAttribute(): string
