@@ -224,7 +224,7 @@ class GetTimeRegisters extends Component
         $cutoff = ($this->closeMinAgeUnit === 'days' ? now('UTC')->subDays($val) : now('UTC')->subHours($val))
             ->toDateTimeString();
 
-        $events = Event::where('team_id', $this->team->id)
+        $events = Event::with('user')->where('team_id', $this->team->id)
             ->whereIn('user_id', $this->teamUsers)
             ->where('is_open', true)
             ->where('start', '<=', $cutoff)
