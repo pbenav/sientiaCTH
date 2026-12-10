@@ -605,9 +605,9 @@
                 </div>
 
                 <div class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-1">
-                    <div class="font-bold">⚠️ Advertencia importante</div>
-                    <div>Esta es una herramienta de cierre administrativo, no la forma lógica de cerrar un registro de jornada.</div>
-                    <div>Si los datos del evento no son correctos, el cierre será <strong>inválido</strong> y el registro quedará marcado como excepcional.</div>
+                    <div class="font-bold">{{ __('Advertencia importante') }}</div>
+                    <div>{{ __('Esta es una herramienta de cierre administrativo, no la forma lógica de cerrar un registro de jornada.') }}</div>
+                    <div>{{ __('Si los datos del evento no son correctos, el cierre será inválido y el registro quedará marcado como excepcional.') }}</div>
                 </div>
 
                 <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
