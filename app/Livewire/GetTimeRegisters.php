@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\Event;
 use App\Notifications\EventAuthorized;
 use App\Notifications\EventDeAuthorized;
+use App\Services\SmartClockInService;
 use App\Traits\InsertHistory;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Component;
