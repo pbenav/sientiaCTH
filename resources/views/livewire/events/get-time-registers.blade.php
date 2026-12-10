@@ -604,6 +604,12 @@
                     </ul>
                 </div>
 
+                <div class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-1">
+                    <div class="font-bold">⚠️ Advertencia importante</div>
+                    <div>Esta es una herramienta de cierre administrativo, no la forma lógica de cerrar un registro de jornada.</div>
+                    <div>Si los datos del evento no son correctos, el cierre será <strong>inválido</strong> y el registro quedará marcado como excepcional.</div>
+                </div>
+
                 <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
                     <button type="button" wire:click="$set('showCloseUnconfirmedModal', false)"
                             class="px-3 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold">
