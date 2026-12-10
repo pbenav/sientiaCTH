@@ -74,6 +74,16 @@
                     </x-button>
                 @endif
 
+                <x-button class="h-10 {{ $onlyWorkday ? 'bg-teal-600 hover:bg-teal-700' : 'bg-gray-600 hover:bg-gray-700' }}" wire:click="toggleOnlyWorkday">
+                    💼 {{ __('Jornada laboral') }}
+                </x-button>
+
+                @if ($isTeamAdmin)
+                    <x-button class="h-10 bg-amber-600 hover:bg-amber-700" wire:click="openCloseUnconfirmedModal">
+                        🔒 {{ __('Cerrar no confirmados') }}
+                    </x-button>
+                @endif
+
                 <!-- Search Input -->
                 <div class="flex-1 min-w-[200px]">
                     <x-input class="w-full h-10" placeholder="{{ __('Search') }}" type="text" wire:model.live="search" />
@@ -554,6 +564,60 @@
                 });
             </script>
         @endif
+
+    @if ($showCloseUnconfirmedModal)
+        @php
+            $preview = $this->closePreviewCounts;
+            $cutoffLocal = $this->closeCutoff->copy()->setTimezone($team?->timezone ?? config('app.timezone'))->format('d/m/Y H:i');
+        @endphp
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-sm p-4">
+            <div class="bg-white rounded-2xl shadow-2xl border border-gray-200 max-w-md w-full p-6 space-y-4">
+                <div class="flex items-start justify-between">
+                    <h3 class="text-base font-bold text-gray-900">🔒 Cerrar eventos no confirmados</h3>
+                    <button type="button" wire:click="$set('showCloseUnconfirmedModal', false)" class="text-gray-400 hover:text-gray-600">✕</button>
+                </div>
+
+                <p class="text-xs text-gray-600">
+                    Solo se cerrarán los eventos abiertos (<code>is_open = 1</code>) cuya fecha de inicio sea anterior al límite indicado:
+                </p>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Antigüedad mínima</label>
+                        <input type="number" min="1" wire:model.live="closeMinAgeValue" class="w-full rounded-lg border-gray-300 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Unidad</label>
+                        <select wire:model.live="closeMinAgeUnit" class="w-full rounded-lg border-gray-300 text-sm">
+                            <option value="hours">Horas</option>
+                            <option value="days">Días</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+                    <div>Límite: anteriores al <strong>{{ $cutoffLocal }}</strong></div>
+                    <div>Eventos afectados: <strong>{{ $preview['total'] }}</strong></div>
+                    <ul class="list-disc list-inside text-[11px] text-amber-800">
+                        <li>Con fecha/hora de fin: <strong>{{ $preview['with_end'] }}</strong> (se cerrarán con sus datos).</li>
+                        <li>Sin fecha/hora de fin: <strong>{{ $preview['forced'] }}</strong> (cierre forzoso con inicio = fin).</li>
+                    </ul>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                    <button type="button" wire:click="$set('showCloseUnconfirmedModal', false)"
+                            class="px-3 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold">
+                        Cancelar
+                    </button>
+                    <button type="button" wire:click="closeUnconfirmedEvents"
+                            @disabled($preview['total'] === 0)
+                            class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold disabled:opacity-50">
+                        Cerrar {{ $preview['total'] }} evento(s)
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
 
     </div>
 </div>
