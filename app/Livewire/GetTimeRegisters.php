@@ -40,6 +40,12 @@ class GetTimeRegisters extends Component
     public bool $isTeamAdmin = false;
     public bool $isInspector = false;
     public bool $confirmed = false;
+    public bool $onlyWorkday = false;
+
+    // Modal de cierre masivo de eventos no confirmados
+    public bool $showCloseUnconfirmedModal = false;
+    public int $closeMinAgeValue = 48;
+    public string $closeMinAgeUnit = 'hours'; // 'hours' | 'days'
     public bool $filtered = false;
     public bool $showOnlyMine = false;
 
@@ -75,6 +81,7 @@ class GetTimeRegisters extends Component
         'qtytoshow' => ['except' => '10'],
         'search' => ['except' => ''],
         'confirmed' => ['except' => false],
+        'onlyWorkday' => ['except' => false],
         'filtered' => ['except' => false],
         'showOnlyMine' => [],
         'filterStart' => ['except' => '', 'as' => 'start'],
@@ -109,6 +116,7 @@ class GetTimeRegisters extends Component
         // Establecer valores por defecto solo si no vienen de la URL
         if (!request()->has('confirmed')) {
             $this->confirmed = false;
+        $this->onlyWorkday = false;
         }
         if (!request()->has('filtered')) {
             $this->filtered = false;
@@ -164,6 +172,89 @@ class GetTimeRegisters extends Component
      *
      * @return void
      */
+    public function toggleOnlyWorkday(): void
+    {
+        $this->onlyWorkday = !$this->onlyWorkday;
+        $this->resetPage();
+    }
+
+    public function openCloseUnconfirmedModal(): void
+    {
+        if (!$this->isTeamAdmin) {
+            return;
+        }
+        $this->showCloseUnconfirmedModal = true;
+    }
+
+    public function getCloseCutoffProperty(): \Carbon\Carbon
+    {
+        $val = max(1, (int) $this->closeMinAgeValue);
+        return $this->closeMinAgeUnit === 'days'
+            ? now('UTC')->subDays($val)
+            : now('UTC')->subHours($val);
+    }
+
+    public function getClosePreviewCountsProperty(): array
+    {
+        if (!$this->isTeamAdmin || !$this->team) {
+            return ['total' => 0, 'with_end' => 0, 'forced' => 0];
+        }
+
+        $cutoff = $this->closeCutoff->toDateTimeString();
+        $base = Event::where('team_id', $this->team->id)
+            ->whereIn('user_id', $this->teamUsers)
+            ->where('is_open', true)
+            ->where('start', '<=', $cutoff);
+
+        $total = (clone $base)->count();
+        $withEnd = (clone $base)->whereNotNull('end')->count();
+        $forced = $total - $withEnd;
+
+        return ['total' => $total, 'with_end' => $withEnd, 'forced' => $forced];
+    }
+
+    public function closeUnconfirmedEvents(): void
+    {
+        if (!$this->isTeamAdmin || !$this->team) {
+            return;
+        }
+
+        $val = max(1, (int) $this->closeMinAgeValue);
+        $cutoff = ($this->closeMinAgeUnit === 'days' ? now('UTC')->subDays($val) : now('UTC')->subHours($val))
+            ->toDateTimeString();
+
+        $events = Event::where('team_id', $this->team->id)
+            ->whereIn('user_id', $this->teamUsers)
+            ->where('is_open', true)
+            ->where('start', '<=', $cutoff)
+            ->get();
+
+        $closedWithEnd = 0;
+        $closedForced = 0;
+
+        foreach ($events as $ev) {
+            if (!empty($ev->end)) {
+                $ev->is_open = false;
+                $ev->skipMaxDurationValidation = true;
+                $ev->save();
+                $closedWithEnd++;
+            } else {
+                $ev->end = $ev->start;
+                $ev->is_open = false;
+                $ev->is_closed_automatically = true;
+                $ev->skipMaxDurationValidation = true;
+                $note = 'Cerrado forzoso por falta de datos';
+                $ev->observations = trim(($ev->observations ? $ev->observations . "\n" : '') . $note);
+                $ev->save();
+                $closedForced++;
+            }
+        }
+
+        $this->showCloseUnconfirmedModal = false;
+        $total = $closedWithEnd + $closedForced;
+        $this->dispatch('alert', "Se cerraron {$total} evento(s): {$closedWithEnd} con su fecha/hora de fin y {$closedForced} forzoso(s) por falta de datos.");
+    }
+
     public function filterOnlyMine(): void
     {
         $this->showOnlyMine = !$this->showOnlyMine;
@@ -327,6 +418,7 @@ class GetTimeRegisters extends Component
         $this->showFiltersModal = false;
         $this->filtered = false;
         $this->confirmed = false;
+        $this->onlyWorkday = false;
         $this->resetFilters();
     }
 
@@ -368,6 +460,7 @@ class GetTimeRegisters extends Component
         
         $this->filtered = true;
         $this->confirmed = false;
+        $this->onlyWorkday = false;
         $this->showFiltersModal = false;
     }
 
@@ -720,6 +813,10 @@ class GetTimeRegisters extends Component
 
         $query->when($this->confirmed, function ($q) {
             $q->where('events.is_open', '=', '1');
+        });
+
+        $query->when($this->onlyWorkday, function ($q) {
+            $q->whereHas('eventType', fn ($et) => $et->where('is_workday_type', true));
         });
 
         $query->when($this->showOnlyMine, function ($q) {
