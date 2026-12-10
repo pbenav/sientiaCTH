@@ -30,9 +30,13 @@ class EventObserver
         $eventType = $event->relationLoaded('eventType') ? $event->eventType : ($event->event_type_id ? EventType::find($event->event_type_id) : null);
 
         // Skip max-duration validation when the event is being force-closed/adjusted administratively
-        if ($event->skipMaxDurationValidation) {
+        if ($event->isDirty('is_closed_automatically') && $event->is_closed_automatically === true) {
             return;
         }
+
+        // Only validate if we have a user and it's a workday event
+        $user = $event->relationLoaded('user') ? $event->user : ($event->user_id ? User::find($event->user_id) : null);
+        $eventType = $event->relationLoaded('eventType') ? $event->eventType : ($event->event_type_id ? EventType::find($event->event_type_id) : null);
 
         if (!$user || !$eventType || !$eventType->is_workday_type || $event->is_exceptional) {
             return;

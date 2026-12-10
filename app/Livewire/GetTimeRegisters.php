@@ -233,20 +233,38 @@ class GetTimeRegisters extends Component
         $closedForced = 0;
 
         foreach ($events as $ev) {
+            $ev->is_open = false;
+            $ev->is_closed_automatically = true;
+
             if (!empty($ev->end)) {
-                $ev->is_open = false;
-                $ev->skipMaxDurationValidation = true;
-                $ev->save();
-                $closedWithEnd++;
+                // Si el evento cerrado excede el máximo de jornada, el cierre es inválido:
+                // se coloca la misma hora de inicio y fin y se marca como excepcional.
+                $service = app(SmartClockInService::class);
+                $validation = $service->validateMaxDuration($ev->user, $ev, $ev->end);
+
+                if (!$validation['success'] &&
+                    isset($validation['status_code']) &&
+                    $validation['status_code'] === SmartClockInService::STATUS_MAX_DURATION_EXCEEDED) {
+                    $ev->end = $ev->start;
+                    $ev->is_exceptional = true;
+                    $note = 'Cierre automático inválido: excede el máximo de jornada. Se igualó fin a inicio.';
+                } else {
+                    $note = 'Cerrado automáticamente.';
+                }
             } else {
+                // Sin fecha de fin: se iguala fin a inicio y se marca como excepcional.
                 $ev->end = $ev->start;
-                $ev->is_open = false;
-                $ev->is_closed_automatically = true;
-                $ev->skipMaxDurationValidation = true;
-                $note = 'Cerrado forzoso por falta de datos';
-                $ev->observations = trim(($ev->observations ? $ev->observations . "\n" : '') . $note);
-                $ev->save();
+                $ev->is_exceptional = true;
+                $note = 'Cerrado forzoso por falta de datos. Se igualó fin a inicio.';
+            }
+
+            $ev->observations = trim(($ev->observations ? $ev->observations . "\n" : '') . $note);
+            $ev->save();
+
+            if ($ev->end === $ev->start) {
                 $closedForced++;
+            } else {
+                $closedWithEnd++;
             }
         }
 
